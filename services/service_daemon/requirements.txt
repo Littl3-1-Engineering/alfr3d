@@ -1,0 +1,5 @@
+kafka-python-ng
+schedule
+python-dotenv
+pymysql
+cryptography
