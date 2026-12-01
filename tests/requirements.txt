@@ -8,7 +8,7 @@ orjson==3.13.0
 python-dotenv==1.2.4
 requests==2.34.2
 fastapi>=0.165.0
-httpx>=0.28.1
+httpx>=0.29.0
 schedule==1.2.2
 gtts==2.5.4
 google-api-python-client
