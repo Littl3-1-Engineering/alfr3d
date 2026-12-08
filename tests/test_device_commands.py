@@ -194,3 +194,39 @@ def test_daemon_routine_device_action_is_attributed_to_the_routine():
     kwargs = mock_control.call_args.kwargs
     assert kwargs["origin"] == "routine"
     assert kwargs["context"] == {"routine_id": 9, "trigger": "scheduled"}
+
+
+def test_daemon_iot_on_off_actions_call_ha_turn_on_and_turn_off():
+    """Sunset-style routines switch lamps via iot_on/iot_off -> HA turn_on/turn_off."""
+    from service_daemon.utils import util_routines
+
+    for action_type, service in (("iot_on", "turn_on"), ("iot_off", "turn_off")):
+        with patch.object(util_routines, "MySQLdb") as mock_mysql, patch.object(
+            util_routines.ha_utils, "ha_control_device", return_value=(True, "Command sent")
+        ) as mock_control:
+            mock_mysql.connect.return_value.cursor.return_value.fetchone.return_value = (
+                "homeassistant",
+                "switch.living_room_little_lamp_socket",
+            )
+            ok, _ = util_routines.control_iot_device(37921, action_type, {})
+
+        assert ok is True
+        assert mock_control.call_args.args[:2] == (
+            "switch.living_room_little_lamp_socket",
+            service,
+        )
+
+
+def test_daemon_execute_actions_dispatches_iot_on_to_control_iot_device():
+    from service_daemon.utils import util_routines
+
+    with patch.object(util_routines, "get_producer", return_value=MagicMock()), patch.object(
+        util_routines, "control_iot_device", return_value=(True, "ok")
+    ) as mock_control:
+        n = util_routines.execute_actions(
+            '[{"type": "iot_on", "params": {"device_id": "37921"}}]', routine_id=3
+        )
+
+    assert n == 1
+    assert mock_control.call_args.args[:2] == ("37921", "iot_on")
+    assert mock_control.call_args.kwargs["command_attribution"]["origin"] == "routine"
