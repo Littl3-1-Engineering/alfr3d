@@ -40,8 +40,10 @@ const CONDITION_TYPES = [
 
 const ACTION_TYPES = [
   { value: 'speak', label: 'Speak', icon: <Zap className="w-4 h-4" /> },
-  { value: 'device', label: 'Device (LAN)', icon: <Lightbulb className="w-4 h-4" /> },
+  { value: 'device', label: 'Device (LAN, legacy — no effect)', icon: <Lightbulb className="w-4 h-4" /> },
   { value: 'email', label: 'Email', icon: <Mail className="w-4 h-4" /> },
+  { value: 'iot_on', label: 'Turn on (switch/light)', icon: <Power className="w-4 h-4" /> },
+  { value: 'iot_off', label: 'Turn off (switch/light)', icon: <PowerOff className="w-4 h-4" /> },
   { value: 'thermostat_set', label: 'Set thermostat', icon: <Thermometer className="w-4 h-4" /> },
   { value: 'lock', label: 'Lock door', icon: <Lock className="w-4 h-4" /> },
   { value: 'unlock', label: 'Unlock door', icon: <Unlock className="w-4 h-4" /> },
@@ -204,6 +206,7 @@ const Routines = () => {
     if (type === 'speak') defaults.text = '';
     if (type === 'device') { defaults.device_id = ''; defaults.action = 'on'; }
     if (type === 'email') { defaults.to = ''; defaults.subject = ''; defaults.body = ''; }
+    if (type === 'iot_on' || type === 'iot_off') defaults.device_id = '';
     if (type === 'thermostat_set') { defaults.device_id = ''; defaults.temperature = 21; defaults.mode = 'heat'; }
     if (type === 'music') { defaults.action = 'play'; defaults.query = ''; defaults.volume_percent = 50; }
     addItem('actions', type, defaults);
@@ -646,7 +649,7 @@ const Routines = () => {
                           />
                         </>
                       )}
-                      {(action.type === 'thermostat_set' || action.type === 'lock' || action.type === 'unlock' || action.type === 'cover_open' || action.type === 'cover_close') && (
+                      {(action.type === 'iot_on' || action.type === 'iot_off' || action.type === 'thermostat_set' || action.type === 'lock' || action.type === 'unlock' || action.type === 'cover_open' || action.type === 'cover_close') && (
                         <>
                           <select
                             value={action.params.device_id || ''}

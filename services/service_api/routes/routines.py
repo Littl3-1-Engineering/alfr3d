@@ -224,7 +224,7 @@ async def run_routine(routine_id: int, _perm=Depends(require_permission("routine
                 kafka_producer.send("user", message)
                 kafka_producer.flush()
                 logger.info(f"Routine {routine_id}: Sent email action")
-            elif action_type in ("thermostat_set", "lock", "unlock", "cover_open", "cover_close"):
+            elif action_type in IOT_ACTION_TYPES:
                 success, message = _control_iot_device(
                     action_params.get("device_id"),
                     action_type,
@@ -251,6 +251,17 @@ async def run_routine(routine_id: int, _perm=Depends(require_permission("routine
     except Exception as e:
         logger.error(f"Error running routine: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+IOT_ACTION_TYPES = (
+    "thermostat_set",
+    "lock",
+    "unlock",
+    "cover_open",
+    "cover_close",
+    "iot_on",
+    "iot_off",
+)
 
 
 def _control_iot_device(device_id, action_type, params, command_attribution=None):
@@ -288,6 +299,10 @@ def _control_iot_device(device_id, action_type, params, command_attribution=None
                 ha_entity_id, "set_mode", {"mode": mode}, **attribution
             )
         return success, message
+    elif action_type == "iot_on":
+        return ha_utils.ha_control_device(ha_entity_id, "turn_on", None, **attribution)
+    elif action_type == "iot_off":
+        return ha_utils.ha_control_device(ha_entity_id, "turn_off", None, **attribution)
     elif action_type == "lock":
         return ha_utils.ha_control_device(ha_entity_id, "lock", None, **attribution)
     elif action_type == "unlock":
