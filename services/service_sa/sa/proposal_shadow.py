@@ -1,12 +1,11 @@
 """Shadow proposals (Layer 3, step 2 of the order in todo/sa/todo_l3_executor_spec.md).
 
 What would Layer 3 have proposed, and how would it have turned out? This replays the proof
-predictor (`sa/predictors.py`, `switch_usual_state`) over the past: for each recent day it fits the
-predictor on the days BEFORE that day only, and at the start of every hour asks whether it would
-have proposed turning a switch on (usually on now, off at the moment) or off (usually off now, on at
-the moment). Each would-be proposal is then labelled by `sa/outcomes.label_action` against what the
-household actually did in the next hour (the state history, whoever changed it), and the counts go
-through `sa/proposals.recommend` exactly as a real promotion screen would see them.
+predictor (`sa/predictors.py`, `switch_next_change`) over the past: for each recent day it fits the
+predictor only on what was known when that day began, and every half hour a resident is home asks
+whether the household is about to change the switch. Each would-be proposal is then labelled by
+`sa/outcomes.label_action` against what happened in the next hour, and the counts go through
+`sa/proposals.recommend` exactly as a real promotion screen would see them.
 
 It is a **retrospective, read-only replay**: no card is made, nothing is stored, no command is
 issued, and the module imports nothing that can reach a device. It exists because a new visible
@@ -15,11 +14,11 @@ worth showing at all is available now without either.
 
 The honest comparison is the base rate. A proposal "was acted on" if the lamp turned on within the
 hour, but a lamp turns on within the hour often anyway; the report gives that rate for the same
-hours so the lift (or its absence) is visible. Autonomous commands are excluded as everywhere else.
+half hours so the lift (or its absence) is visible. A change that a routine made after a proposal is
+counted as Alfr3d's own, never as the household agreeing.
 """
 
 import argparse
-import bisect
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -27,100 +26,94 @@ from zoneinfo import ZoneInfo
 
 from sa import outcomes, predictors, proposals
 
-# Placeholders, as in the card rules: a proposal needs a confident, extreme probability.
-HIGH = 0.85  # usually on at this hour: propose switch_on if it is off
-LOW = 0.10  # usually off at this hour: propose switch_off if it is on
+# A proposal should be expected to meet the bar a promotion is judged by (`proposals.recommend`,
+# min_acceptance), so it is made only at that probability or above. The same bar for on and off.
+PROPOSE_AT = 0.8
 MIN_CONFIDENCE = 0.3  # the same bar as a card (learners/presence.MIN_CARD_CONFIDENCE)
 COOLDOWN_HOURS = 3  # no repeat of the same proposal for the same switch inside this many hours
 DEFAULT_DAYS = 14
 
-_ON, _OFF = "on", "off"
 
-
-def state_at(events, when):
-    """'on', 'off' or None (nothing observed yet) for the last event at or before `when`.
-    `events`: [(time, state)] sorted, naive UTC."""
-    i = bisect.bisect_right([t for t, _ in events], when)
-    return events[i - 1][1] if i else None
-
-
-def _hour_start_utc(day, hour, tz):
-    local = datetime(day.year, day.month, day.day, hour, tzinfo=tz)
+def _day_start_utc(day, tz):
+    local = datetime(day.year, day.month, day.day, tzinfo=tz)
     return local.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def _changes_within(events, start, state, window):
-    stop = start + window
-    return any(start <= t <= stop and s == state for t, s in events)
-
-
-def replay_switch(entity, transitions, end, zone, autonomy=(), days=DEFAULT_DAYS):
-    """The shadow replay for one switch: {"entity", "status", "evidence", "recommendation",
-    "proposed", "baseline"}. `status` is `no_proposals` when the predictor stayed silent (not
-    enough history, or it did not beat the usual rate), else `replayed`."""
+def replay_switch(entity, rows, end, zone, days=DEFAULT_DAYS):
+    """The shadow replay for one switch from its `predictors.slots`: {"entity", "status",
+    "days_the_predictor_spoke", "evidence", "recommendation", "proposed", "baseline"}. `status` is
+    `no_proposals` when nothing was proposed, else `replayed`."""
     tz = ZoneInfo(zone) if isinstance(zone, str) else zone
-    rows = predictors.hourly_states(transitions, end, tz, autonomy=autonomy)
-    events = sorted((t, s) for t, s in transitions if s in (_ON, _OFF))
-    window = timedelta(minutes=outcomes.ACTION_TYPES["switch_on"].window_minutes)
-    eval_days = sorted({d for d, *_ in rows})[-days:]
-    labelled, proposed, spoke_days = [], [], 0
-    base = {"switch_on": [0, 0], "switch_off": [0, 0]}  # [hours, hours the change happened anyway]
+    eval_days = sorted({r.day for r in rows})[-days:]
+    labelled, proposed = [], []
+    spoke = {action: 0 for action in predictors.TARGET_STATE}
+    base = {action: [0, 0] for action in predictors.TARGET_STATE}
     last_at = {}
     for day in eval_days:
-        train = [r for r in rows if r[0] < day]  # only what was known before this day
-        score = predictors.evaluate(train)
-        if score["status"] != "scored" or score["skill"] < predictors.MIN_SKILL:
-            continue
-        spoke_days += 1
-        kind = predictors.day_kind(day)
-        for hour in range(24):
-            at = _hour_start_utc(day, hour, tz)
-            if at + window > end:
-                continue  # the outcome is not knowable yet
-            state = state_at(events, at)
-            if state is None:
-                continue
-            action, expected = ("switch_on", _ON) if state == _OFF else ("switch_off", _OFF)
+        began = _day_start_utc(day, tz)
+        # Only what was known when the day began: a window still open then is not known yet.
+        train = [
+            r
+            for r in rows
+            if r.at + (predictors.window_of(r.action) if r.action else timedelta(0)) <= began
+        ]
+        models = {a: predictors.ChangeModel(train, entity, a) for a in predictors.TARGET_STATE}
+        for action, model in models.items():
+            spoke[action] += model.speaks
+        for r in (r for r in rows if r.day == day):
+            if r.status not in (predictors.OK, predictors.AUTOMATED):
+                continue  # nobody home, or no way to know how it turned out
+            action = r.action
+            by_household = r.status == predictors.OK and r.changed_at is not None
             base[action][0] += 1
-            base[action][1] += _changes_within(events, at, expected, window)
-            prediction = predictors.predict(train, entity, hour, kind)
-            if prediction is None or prediction.confidence < MIN_CONFIDENCE:
+            base[action][1] += by_household
+            prediction = models[action].predict(r.slot, r.kind)
+            if (
+                prediction is None
+                or prediction.confidence < MIN_CONFIDENCE
+                or prediction.probability < PROPOSE_AT
+            ):
                 continue
-            wants = (
-                prediction.probability >= HIGH
-                if expected == _ON
-                else (prediction.probability <= LOW)
+            if action in last_at and r.at - last_at[action] < timedelta(hours=COOLDOWN_HOURS):
+                continue
+            last_at[action] = r.at
+            expected = predictors.TARGET_STATE[action]
+            label, cause, _basis = outcomes.label_action(
+                action,
+                r.at,
+                expected,
+                [(r.changed_at, expected)] if r.changed_at else [],
+                end,
+                performed_by="alfr3d" if r.status == predictors.AUTOMATED else None,
             )
-            if not wants:
-                continue
-            if action in last_at and at - last_at[action] < timedelta(hours=COOLDOWN_HOURS):
-                continue
-            last_at[action] = at
-            label, cause, _basis = outcomes.label_action(action, at, expected, events, end)
             labelled.append((label, cause))
             proposed.append(
                 {
-                    "at": at.isoformat(),
+                    "at": r.at.isoformat(),
+                    "local": f"{r.day.isoformat()} {predictors.slot_label(r.slot)}",
+                    "day_kind": r.kind,
                     "action": action,
                     "p": prediction.probability,
+                    "confidence": prediction.confidence,
                     "label": label,
+                    "cause": cause,
                 }
             )
     evidence = outcomes.evidence_from_labels(labelled)
     return {
         "entity": entity,
         "status": "replayed" if evidence["proposals"] else "no_proposals",
-        "days_the_predictor_spoke": spoke_days,
+        "days_the_predictor_spoke": spoke,
         "evidence": evidence,
         "recommendation": proposals.recommend(evidence),
         "proposed": proposed,
         "baseline": {
             action: {
-                "hours": hours,
+                "half_hours": asked,
                 "happened_anyway": hit,
-                "rate": round(hit / hours, 4) if hours else None,
+                "rate": round(hit / asked, 4) if asked else None,
             }
-            for action, (hours, hit) in base.items()
+            for action, (asked, hit) in base.items()
         },
     }
 
@@ -129,12 +122,11 @@ def replay_lake(lake_dir, zone=None, days=DEFAULT_DAYS):
     """{"switches": [...], "total": evidence summed, "note": ...} over the lake. Read-only."""
     from sa import silver
 
-    by_entity, end = predictors.load_switch_history(lake_dir)
     zone = zone or silver.TIMEZONE
-    own = predictors.autonomy_commands(lake_dir)
+    end = predictors.load_switch_history(lake_dir)[1]
     switches = [
-        replay_switch(e, trs, end, zone, own.get(e, ()), days)
-        for e, trs in sorted(by_entity.items())
+        replay_switch(entity, rows, end, zone, days)
+        for entity, rows in predictors.load_slots(lake_dir, zone).items()
     ]
     keys = ("proposals", "acted_on", "acted_on_alfr3d", "undone", "rejected", "ignored")
     total = {k: sum(s["evidence"][k] for s in switches) for k in keys}
