@@ -71,11 +71,15 @@ class TestConfidence:
         rows = [_row("dismissed", d) for d in range(1, 8)]
         assert _score(rows, p=1.0) < 0.8
 
-    def test_accepts_lift_a_near_miss_over_the_bar_but_not_an_unlikely_hour(self):
-        rows = [_row("accept", d) for d in range(1, 60)]
-        assert _score(rows, p=0.75) > 0.8
-        assert _score(rows, p=rec.KEEP_AT) <= 0.8 + 1e-9  # what is not stored could not have passed
-        assert _score(rows, p=0.3) < 0.6
+    def test_a_long_record_of_accepts_does_not_drown_new_dismissals(self):
+        accepts = [_row("accept", d) for d in range(10, 60)]
+        assert _score(accepts + [_row("dismissed", d) for d in range(1, 9)], p=0.85) < 0.8
+
+    def test_accepts_buy_tolerance_for_a_dismissal(self):
+        no = [_row("dismissed", d) for d in (1, 2)]
+        assert (
+            _score(no, p=0.85) < 0.8 < _score(no + [_row("accept", d) for d in (3, 4, 5)], p=0.85)
+        )
 
     def test_thin_history_moves_faster(self):
         rows = [_row("dismissed", 1)]
@@ -216,7 +220,11 @@ class TestFit:
         assert set(profile.params["actions"]) == {"switch_on", "switch_off"}
         assert profile.fitted_to == date(2026, 11, 17)
         off = profile.params["actions"]["switch_off"]
-        assert all(cell["p"] > rec.KEEP_AT for cells in off.values() for cell in cells.values())
+        assert all(
+            cell["p"] > 0.8 and cell["n"] >= rec.MIN_COMPARABLE_DAYS
+            for cells in off.values()
+            for cell in cells.values()
+        )
         found = _recommend([profile], {"switch.a": _device()}, now=datetime(2026, 11, 18, 22, 40))
         assert [r.proposal.action_type for r in found] == ["switch_off"]
 

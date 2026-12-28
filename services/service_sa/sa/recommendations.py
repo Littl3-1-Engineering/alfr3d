@@ -13,9 +13,11 @@ any other habit: a new predictor adds an entry to `OUTLOOKS`, a new kind of acti
   days behind it, at most `MAX_HISTORY_WEIGHT`, so a thinly evidenced habit moves faster.
 - accepting adds 1 to `accepted`; dismissing adds 1 to `dismissed`; "not useful" adds 2.
 - answers fade (half after `HALF_LIFE_DAYS`), so a habit that was turned down can come back.
-- answers together weigh at most half of `W`. They can always hide a card (a perfect p of 1.0 falls
-  to 0.67) and can lift one across the bar only from p > 0.7: a run of accepts at midnight must not
-  make a card appear at an hour when nothing usually happens.
+- answers together weigh at most half of `W`, so however long the record of accepts, new dismissals
+  still count, and they can always hide a card (a perfect p of 1.0 falls to 0.67).
+- `p` must clear the bar by itself too. Accepts protect a habit from a few dismissals; they do not
+  open new half hours, or a run of accepts at 23:30 would bring the card forward to 23:00, when
+  people are not ready (it did, in the replay).
 
 This is deliberately not `sa/confidence.py`. That value says how far the DATA can be trusted, tops
 out at SOURCE_QUALITY (0.8) and so could never pass this bar; it stays a separate floor here, the
@@ -55,8 +57,8 @@ ANSWER_WINDOW_DAYS = 180  # six half-lives: an older answer weighs under 2 %
 ANSWER_QUIET_HOURS = 12
 ACCEPT_DETAIL = "accept"  # `detail` of the `tapped` row an accept reports
 ANSWER_ACTIONS = ("tapped", "dismissed", "not_useful", "acked")
-# Below this p no run of accepts can reach the bar (see the module docstring), so it is not stored.
-KEEP_AT = 0.7
+# Comparable days behind a half hour. Fewer, and its probability is mostly borrowed from other days.
+MIN_COMPARABLE_DAYS = 5
 MAX_FIT_AGE_DAYS = 3  # a learner that stopped fitting must not go on recommending
 MAX_SUBJECT_CHARS = 64  # sa_profiles.subject_id
 
@@ -106,7 +108,12 @@ def _switch_cells(rows, entity, action):
     asked = {(r.slot, r.kind) for r in rows if r.status == predictors.OK and r.action == action}
     for slot, kind in sorted(asked):
         got = model.predict(slot, kind)
-        if got and got.probability > KEEP_AT and got.confidence >= MIN_CONFIDENCE:
+        if (
+            got
+            and got.probability > PROPOSE_AT
+            and got.confidence >= MIN_CONFIDENCE
+            and got.n_days >= MIN_COMPARABLE_DAYS
+        ):
             cells[kind][str(slot)] = {
                 "p": got.probability,
                 "n": got.n_days,
