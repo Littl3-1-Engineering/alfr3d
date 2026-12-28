@@ -28,11 +28,12 @@ Nothing in layer 3 can act on a device. This file lists what is still open, who 
 
 ## Gated on evidence or owner approval (not started)
 
-- [ ] **Visible level-0 proposal card.** Needs Deck Kotlin (one parser per card type), web JSX (an icon
+- [x] **Superseded 2026-12-28 by one rule for every predictor: `todo_l3_recommendation_cards.md`.**
+      **Visible level-0 proposal card.** Needs Deck Kotlin (one parser per card type), web JSX (an icon
       per type), a Play release, `MAX_DISPLAYS` 26 to 27 and the engine safety-net update
       (`tests/test_sa_engine_structure.py`, `tests/data/sa_engine_surface.json`). Worth it only when
       the replay shows proposals that beat their base rate.
-- [ ] **Level 1 confirm flow**, through the existing `POST /api/iot/devices/{id}/control` (an ordinary
+- [x] (2026-12-28, the accept button of `todo_l3_recommendation_cards.md`) **Level 1 confirm flow**, through the existing `POST /api/iot/devices/{id}/control` (an ordinary
       user command, `origin = "user"`). Needs no executor.
 - [ ] **Gated executor for levels 2 and 3**, last, after weeks of real outcome labels, behind a flag that
       ships off. Still open from `todo_l3_executor_spec.md` review items 1, 3 and 6:

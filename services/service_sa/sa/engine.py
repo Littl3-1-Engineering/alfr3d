@@ -190,6 +190,8 @@ class SAEngine(
     #   travel:                 duration_minutes, distance_km, traffic_aware, leave_by, because
     #   household_unusual_day:  today_device_count, typical_device_count_range,
     #                           today_first_activity_hour, typical_first_activity_hour, because
+    #   recommendation:         action_type, subject_key, confidence, accept_label,
+    #                           accept_detail, actions (kind, device_id, command), because
     #   time, music (check_now_playing), email, cross_surface_continuity
     #   (terminal/routine candidates): no `data` -- nothing beyond content and existing
     #   top-level fields is currently hidden in the prose for these.
@@ -290,6 +292,9 @@ class SAEngine(
         # an alert. At most one card per day by construction (gated on being past the day's
         # typical_last_activity_hour).
         ("household_unusual_day", 6.5, "check_household_unusual_day"),
+        # Layer 3: what the household is about to do, for one tap. Useful only in the next half
+        # hour, so it sits with the actionable cards, just below empty_house_still_on (2.4).
+        ("recommendation", 2.45, "check_recommendation"),
     )
 
     # Cap on cards published per cycle. Tied to the number of registered rules so
@@ -393,7 +398,9 @@ class SAEngine(
             card = getattr(self, check_name)(frame)
             legacy_cards[rule_id] = card
             if card:
-                collected.append((rule_id, card))
+                # A rule may return several cards (recommendation: one per kind of action).
+                cards = card if isinstance(card, list) else [card]
+                collected.extend((rule_id, c) for c in cards)
         self._run_shadow(frame, legacy_cards)
 
         displays = []

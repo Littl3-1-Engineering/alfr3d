@@ -131,7 +131,7 @@ class TestNightlyJob:
         names = [n for n, _l, _m in learner.LEARNER_STAGES]
 
         assert names[0] == "presence_bridge" and names[-1] == "drift"  # drift caps what ran before
-        assert len(set(names)) == len(names) == 9
+        assert len(set(names)) == len(names) == 10
 
     def test_publishing_never_raises_even_when_kafka_is_down(self):
         from services.service_sa import learner

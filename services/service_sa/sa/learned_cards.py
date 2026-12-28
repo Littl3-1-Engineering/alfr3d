@@ -15,7 +15,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import pymysql
-from sa import inference_store, layer2
+from sa import inference_store, layer2, recommendations, silver
 from sa.card_utils import _span_text
 from sa.health_cards import SYSTEM_HEALTH_FAILURES_BEFORE_ALERT, SYSTEM_HEALTH_STATE
 from sa.learners import device_rhythm, household_day, stay
@@ -366,6 +366,40 @@ class LearnedCards:
                 ],
             },
         }
+
+    def check_recommendation(self, frame):
+        """Whatever a predictor is more than 80 % sure the household is about to do, offered as a
+        card to accept or dismiss (sa/recommendations.py). Accepting raises that habit's confidence,
+        dismissing lowers it. Returns a list: one card per kind of action. Asks only while a
+        resident is home, which is what the predictions are conditioned on."""
+        if frame.now is None or not any(
+            p["home"] and p["user_type"] in household_day.HOME_USER_TYPES
+            for p in frame.person_presence or ()
+        ):
+            return None
+        now_utc = frame.now.replace(tzinfo=None)
+        db = None
+        try:
+            db = pymysql.connect(
+                host=MYSQL_DATABASE, user=MYSQL_USER, passwd=MYSQL_PSWD, db=MYSQL_DB
+            )
+            profiles = inference_store.load_profiles(db, recommendations.NAME)
+            if not profiles:
+                return None
+            answers = recommendations.tally(recommendations.load_answers(db, now_utc), now_utc)
+            found = recommendations.recommend(
+                profiles, recommendations.load_devices(db), answers, now_utc, silver.TIMEZONE
+            )
+        except pymysql.Error as e:
+            logger.error("Recommendation check error: " + str(e))
+            return None
+        finally:
+            if db:
+                db.close()
+        if not found:
+            return None
+        self._persist_inferences(recommendations.inferences(found))
+        return recommendations.cards(found)
 
     # --- LF-3: presence deviation ---------------------------------------------------------
 

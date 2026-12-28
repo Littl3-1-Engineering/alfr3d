@@ -13,7 +13,17 @@ import time
 
 import schedule
 
-from sa import disk, engine, external, inference_store, lake, ledger, screen, silver
+from sa import (
+    disk,
+    engine,
+    external,
+    inference_store,
+    lake,
+    ledger,
+    recommendations,
+    screen,
+    silver,
+)
 from sa.learners import (
     bridge,
     daytime,
@@ -132,6 +142,7 @@ LEARNER_STAGES = (
     ("household_day", "household day learner", household_day),
     ("stay_profile", "stay learner", stay),
     ("daytime_profile", "daytime learner", daytime),
+    ("habit_outlook", "habit outlook", recommendations),
     ("drift", "drift detector", drift),
 )
 
