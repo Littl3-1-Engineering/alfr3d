@@ -7,7 +7,7 @@ import os
 import re
 import sys
 import socket
-import orjson
+from common import jsonutil  # noqa: E402
 import logging
 import threading
 import datetime
@@ -76,7 +76,7 @@ def send_event(event_type, message):
             "time": datetime.datetime.now(timezone.utc).isoformat(),
         }
         try:
-            p.send("event-stream", orjson.dumps(event))
+            p.send("event-stream", jsonutil.dumps(event))
             p.flush()
             logger.info(f"Sent event: {event}")
         except KafkaError as e:
@@ -118,7 +118,7 @@ def geocode_ip(myipv4, myipv6, method, cursor):
         try:
             if myipv4:
                 url = "http://api.db-ip.com/addrinfo?addr=" + myipv4 + "&api_key=" + apikey
-                info = orjson.loads(urlopen(url).read())
+                info = jsonutil.loads(urlopen(url).read())
                 if info.get("city"):
                     return {
                         "country": info["country"],
@@ -130,7 +130,7 @@ def geocode_ip(myipv4, myipv6, method, cursor):
                     }
             if myipv6:
                 url = "http://api.db-ip.com/addrinfo?addr=" + myipv6 + "&api_key=" + apikey
-                info = orjson.loads(urlopen(url).read())
+                info = jsonutil.loads(urlopen(url).read())
                 if info.get("country"):
                     return {
                         "country": info["country"],
@@ -157,7 +157,7 @@ def geocode_ip(myipv4, myipv6, method, cursor):
         if myipv4:
             url = "http://api.ipstack.com/" + myipv4 + "?access_key=" + apikey
             try:
-                info = orjson.loads(urlopen(url).read())
+                info = jsonutil.loads(urlopen(url).read())
                 if info.get("city"):
                     return {
                         "country": info["country_name"],

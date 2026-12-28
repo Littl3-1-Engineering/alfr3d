@@ -91,7 +91,7 @@ cd services/service_frontend && npm ci && npm test -- --run && npm run build
 pre-commit install                            # black, flake8, detect-secrets, hygiene hooks
 ```
 
-- Python 3.14 and Node 24 base images; JSON uses `orjson`; SQL is always parameterized.
+- Python 3.14 and Node 24 base images; JSON goes through `services/common/jsonutil.py`; SQL is always parameterized.
 - Schema changes go through Alembic (`setup/migrations/versions`, currently up to `0062`). The raw `setup/migration_*.sql` files use their own numbering, so check both before adding one. Take a manual dump before every migration.
 - Frontend theme tokens live in `services/service_frontend/src/utils/themes.js`; `themes.css` is generated from it.
 - CI (`.github/workflows/ci.yml`) runs frontend lint/test/build, backend unit tests, a clean-MySQL migration check, and integration tests against MySQL and Kafka.

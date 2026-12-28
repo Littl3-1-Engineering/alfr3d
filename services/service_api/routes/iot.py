@@ -4,7 +4,7 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
-import orjson
+from common import jsonutil  # noqa: E402
 import pymysql
 
 from dependencies import db_connection, get_producer, manager
@@ -113,9 +113,9 @@ def fetch_iot_devices_data(linked_only=False):
                         "esp_entity_id": row[5],
                         "device_type": row[6],
                         "room": row[7],
-                        "capabilities": orjson.loads(row[8]) if row[8] else [],
+                        "capabilities": jsonutil.loads(row[8]) if row[8] else [],
                         "online": bool(row[9]),
-                        "last_state": orjson.loads(row[10]) if row[10] else {},
+                        "last_state": jsonutil.loads(row[10]) if row[10] else {},
                         "mac_address": row[11],
                         "linked": linked_device_id is not None,
                         "local_device": (

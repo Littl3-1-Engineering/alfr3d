@@ -16,7 +16,7 @@ Best-effort: a failure here is logged and swallowed. It must never affect device
 import logging
 from datetime import datetime, timezone
 
-import orjson
+from . import jsonutil
 
 from .db_pool import get_connection
 
@@ -74,12 +74,12 @@ def record_device_command(
                 str(entity_ref)[:128],
                 str(command)[:64],
                 str(requested_command)[:64] if requested_command else None,
-                orjson.dumps(params).decode() if params is not None else None,
+                jsonutil.dumps(params).decode() if params is not None else None,
                 bool(success),
                 str(message)[:255] if message is not None else None,
                 origin,
                 user_id,
-                orjson.dumps(context).decode() if context is not None else None,
+                jsonutil.dumps(context).decode() if context is not None else None,
                 issued_at,
             ),
         )

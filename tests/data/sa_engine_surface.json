@@ -180,7 +180,7 @@
    "signature": "(self)"
   },
   "_read_config_json": {
-   "sha": "sha256:5e9e13019910eff5",
+   "sha": "sha256:4569ac45729764b9",
    "signature": "(self, key)"
   },
   "_read_fresh_attention_telemetry": {
@@ -196,7 +196,7 @@
    "signature": "(self, frame, legacy_cards)"
   },
   "_write_now_playing_config": {
-   "sha": "sha256:37aa969d660edf69",
+   "sha": "sha256:fcd83509472642f7",
    "signature": "(self, state)"
   },
   "build_context_frame": {
@@ -252,7 +252,7 @@
    "signature": "(self, frame)"
   },
   "check_gatherings": {
-   "sha": "sha256:130326526f41bfde",
+   "sha": "sha256:68d811fccdcc3189",
    "signature": "(self, frame)"
   },
   "check_guest_overstay_advisory": {
@@ -324,7 +324,7 @@
    "signature": "(self)"
   },
   "publish_sa": {
-   "sha": "sha256:de2efd926f3d590d",
+   "sha": "sha256:d08c4f2007222397",
    "signature": "(self, data)"
   }
  },

@@ -3,7 +3,7 @@
 import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
-import orjson
+from common import jsonutil  # noqa: E402
 import pymysql
 
 from dependencies import (
@@ -74,9 +74,9 @@ async def create_routine(
                 raise HTTPException(status_code=400, detail="Environment not found")
             env_id = env_row[0]
 
-            actions_json = orjson.dumps(data.actions).decode("utf-8")
-            triggers_json = orjson.dumps(data.triggers).decode("utf-8")
-            conditions_json = orjson.dumps(data.conditions).decode("utf-8")
+            actions_json = jsonutil.dumps(data.actions).decode("utf-8")
+            triggers_json = jsonutil.dumps(data.triggers).decode("utf-8")
+            conditions_json = jsonutil.dumps(data.conditions).decode("utf-8")
             recurrence = data.recurrence
             routine_time = normalize_time(data.time)
 
@@ -128,13 +128,13 @@ async def update_routine(
                 values.append(data.recurrence)
             if data.actions is not None:
                 updates.append("actions = %s")
-                values.append(orjson.dumps(data.actions).decode("utf-8"))
+                values.append(jsonutil.dumps(data.actions).decode("utf-8"))
             if data.triggers is not None:
                 updates.append("triggers = %s")
-                values.append(orjson.dumps(data.triggers).decode("utf-8"))
+                values.append(jsonutil.dumps(data.triggers).decode("utf-8"))
             if data.conditions is not None:
                 updates.append("conditions = %s")
-                values.append(orjson.dumps(data.conditions).decode("utf-8"))
+                values.append(jsonutil.dumps(data.conditions).decode("utf-8"))
 
             if not updates:
                 raise HTTPException(status_code=400, detail="No valid fields to update")
@@ -181,7 +181,7 @@ async def run_routine(routine_id: int, _perm=Depends(require_permission("routine
             if not routine:
                 raise HTTPException(status_code=404, detail="Routine not found")
 
-            actions = orjson.loads(routine["actions"]) if routine.get("actions") else []
+            actions = jsonutil.loads(routine["actions"]) if routine.get("actions") else []
 
             cursor.execute(
                 "UPDATE routines SET updated_at = updated_at, last_run = NOW() WHERE id = %s",

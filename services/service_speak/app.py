@@ -14,7 +14,7 @@ import logging
 import random
 import threading
 import time
-import orjson
+from common import jsonutil  # noqa: E402
 from datetime import datetime
 
 # Third-party libraries
@@ -196,7 +196,7 @@ def send_event(event_type, message, audio_url=None, text=None):
         if text:
             event["text"] = text
         try:
-            p.send("event-stream", orjson.dumps(event))
+            p.send("event-stream", jsonutil.dumps(event))
             p.flush()
             logger.info(f"Sent event: {event}")
         except KafkaError as e:
@@ -222,10 +222,10 @@ def send_personality_state(personality, llm_used=False):
             "time": datetime.utcnow().isoformat() + "Z",
         }
         try:
-            p.send("personality", orjson.dumps(state))
+            p.send("personality", jsonutil.dumps(state))
             p.send(
                 "event-stream",
-                orjson.dumps({"id": state["id"], "type": "personality_state", **state}),
+                jsonutil.dumps({"id": state["id"], "type": "personality_state", **state}),
             )
             p.flush()
             logger.info(f"Sent personality state: {state['mood']}")
@@ -342,7 +342,7 @@ def process_speak_message(message):
 
         # Try to parse as JSON first
         try:
-            message_data = orjson.loads(raw_value)
+            message_data = jsonutil.loads(raw_value)
             text = message_data.get("text", str(raw_value))
             engine = message_data.get("engine", "Coqui")
             model = message_data.get("model", "tts_models/multilingual/multi-dataset/xtts_v2")
@@ -351,7 +351,7 @@ def process_speak_message(message):
             skip_personality = message_data.get("skip_personality", False)
             bypass_sleeping_gate = message_data.get("bypass_sleeping_gate", False)
             intent = message_data.get("intent")
-        except (orjson.JSONDecodeError, TypeError):
+        except (jsonutil.JSONDecodeError, TypeError):
             text = str(raw_value)
             engine = "Coqui"
             model = "tts_models/multilingual/multi-dataset/xtts_v2"

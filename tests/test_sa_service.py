@@ -1261,8 +1261,8 @@ class TestCheckGatherings:
         total_count's COUNT()) returns decimal.Decimal via pymysql. Before SA-5 that was fine
         -- guest_count only ever got interpolated into an f-string. Once SA-5 started putting
         it directly into the card's "data" dict for JSON publishing, an unconverted Decimal
-        broke orjson.dumps() on the very first live cycle with a real gathering. Card fields
-        must be plain int so json/orjson serialization never chokes on them."""
+        broke jsonutil.dumps() on the very first live cycle with a real gathering. Card fields
+        must be plain int so JSON serialization never chokes on them."""
         from decimal import Decimal
 
         from services.service_sa.sa.engine import SAEngine
@@ -3424,7 +3424,7 @@ class TestContextFrameFetchers:
 
     @patch("services.service_sa.sa.context_frame.pymysql.connect")
     def test_fetch_esphome_climate_snapshot_returns_a_dict(self, mock_connect):
-        import orjson
+        from common import jsonutil
 
         from services.service_sa.sa.context_frame import fetch_esphome_climate_snapshot
 
@@ -3434,12 +3434,12 @@ class TestContextFrameFetchers:
             (
                 "Temperature",
                 1,
-                orjson.dumps({"state": 24.9, "attributes": {"unit_of_measurement": "°C"}}),
+                jsonutil.dumps({"state": 24.9, "attributes": {"unit_of_measurement": "°C"}}),
             ),
             (
                 "Humidity",
                 1,
-                orjson.dumps({"state": 60.9, "attributes": {"unit_of_measurement": "%"}}),
+                jsonutil.dumps({"state": 60.9, "attributes": {"unit_of_measurement": "%"}}),
             ),
         ]
 
@@ -3456,7 +3456,7 @@ class TestContextFrameFetchers:
     def test_fetch_esphome_climate_snapshot_ignores_a_wifi_signal_percent_row(self, mock_connect):
         """A WiFi-signal sensor can also report a '%' unit -- the fetcher matches by name
         substring, not unit, so it must not mistake a wifi-signal-percent row for humidity."""
-        import orjson
+        from common import jsonutil
 
         from services.service_sa.sa.context_frame import fetch_esphome_climate_snapshot
 
@@ -3466,12 +3466,12 @@ class TestContextFrameFetchers:
             (
                 "WiFi Signal Percent",
                 1,
-                orjson.dumps({"state": 100, "attributes": {"unit_of_measurement": "%"}}),
+                jsonutil.dumps({"state": 100, "attributes": {"unit_of_measurement": "%"}}),
             ),
             (
                 "Humidity",
                 1,
-                orjson.dumps({"state": 60.9, "attributes": {"unit_of_measurement": "%"}}),
+                jsonutil.dumps({"state": 60.9, "attributes": {"unit_of_measurement": "%"}}),
             ),
         ]
 
