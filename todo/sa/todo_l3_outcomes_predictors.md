@@ -82,7 +82,7 @@ the system or autonomy made are not trained on, statutory holidays count as days
 measured within a day kind, and skill is a gate only. Floors: 10 training days, 72 held-out half hours,
 10 separate household changes.
 
-Real lake to 2026-12-26 (from the branch, read-only; not yet deployed): switching off is predictable for
+Real lake to 2026-12-26 (replayed from the branch; #547, deployed 2026-12-27): switching off is predictable for
 the three evening lamps (skill 0.54, 0.62, 0.65); switching on barely is (0.13, 0.02, 0.22); the other
 four switches have no skill or too little evidence. Replay: `todo_l3_proposal_shadow.md`. A wall
 switch and a Home Assistant automation still look the same, so the caveat above stands for changes
