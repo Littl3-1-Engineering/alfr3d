@@ -9,6 +9,7 @@ import { API_BASE_URL } from '../config';
 import { formatTimeWithTimezone } from '../utils/timeUtils';
 import socket from '../utils/socket';
 import { apiFetch } from '../utils/apiClient';
+import { isSharedScreen } from '../utils/sharedScreen';
 import HudRing from './HudRing';
 
 // No fixed frontend card ceiling. The backend already caps each cycle to its own
@@ -56,7 +57,12 @@ const NOT_USEFUL_REASONS = [
   { value: 'other', label: 'Other' },
 ];
 
+// Only a signed-in owner or resident on a screen of their own may answer. A backend that predates
+// personal views says nothing about it, and there the buttons stay.
+const canAnswer = (card) => card.can_answer !== false && !isSharedScreen();
+
 const reportCardInteraction = (card, action, extra = {}) => {
+  if (!canAnswer(card)) return;
   apiFetch(`${API_BASE_URL}/api/context/card-interaction`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -342,7 +348,7 @@ const SituationalAwareness = ({ timezone = null }) => {
                   ♪ {card.track_title}{card.track_artist ? ` — ${card.track_artist}` : ''}
                 </p>
               )}
-              {canAccept(card) && (
+              {canAnswer(card) && canAccept(card) && (
                 <div className="mt-1 flex items-center space-x-3 text-xs font-mono">
                   <button
                     type="button"
@@ -362,7 +368,7 @@ const SituationalAwareness = ({ timezone = null }) => {
               )}
               <p className="text-xs text-fui-text/60 font-mono">PRIO: {card.priority || 4}</p>
             </div>
-            {!card.urgent && (
+            {!card.urgent && canAnswer(card) && (
               <div className="flex items-center space-x-1 flex-shrink-0">
                 {/* A recommendation is answered with accept or dismiss; "got it" would be neither. */}
                 {card.mode !== 'recommendation' && (
@@ -394,7 +400,7 @@ const SituationalAwareness = ({ timezone = null }) => {
                 </button>
               </div>
             )}
-            {!card.urgent && feedbackMenuKey === cardKey(card) && (
+            {!card.urgent && canAnswer(card) && feedbackMenuKey === cardKey(card) && (
               <div
                 role="menu"
                 aria-label="Why was this not useful?"

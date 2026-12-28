@@ -38,7 +38,7 @@ import logging
 import os
 from datetime import timedelta, timezone
 
-from common import jsonutil  # noqa: E402
+from common import card_audience, jsonutil  # noqa: E402
 import pymysql
 from common.presence_utils import summarize_online_devices
 
@@ -64,6 +64,7 @@ class ContextFrame:
         self.upcoming_events = None
         self.online_devices = None
         self.person_presence = None  # each person's current home/away (LF-3)
+        self.account_people = None  # whose Google account it is, and the main owner
         self.smarthome_online = None
         self.esphome_climate = None
         self.environment = None
@@ -168,6 +169,21 @@ def fetch_person_presence():
         ]
     except pymysql.Error as e:
         logger.error(f"Context frame: person_presence fetch error: {e}")
+        return None
+    finally:
+        if db:
+            db.close()
+
+
+def fetch_account_people():
+    """See common.card_audience.fetch_account_people. None on a DB error, which leaves the cards
+    that belong to one person with nobody to show them to."""
+    db = None
+    try:
+        db = pymysql.connect(host=MYSQL_DATABASE, user=MYSQL_USER, passwd=MYSQL_PSWD, db=MYSQL_DB)
+        return card_audience.fetch_account_people(db.cursor())
+    except pymysql.Error as e:
+        logger.error(f"Context frame: account_people fetch error: {e}")
         return None
     finally:
         if db:

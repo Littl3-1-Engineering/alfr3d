@@ -4,9 +4,11 @@ import asyncio
 from typing import Optional
 
 from common import jsonutil  # noqa: E402
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
+import card_views
+from auth.dependencies import get_viewer
 from dependencies import recent_events, recent_sa, subscribe_events, unsubscribe_events
 
 router = APIRouter(prefix="/api", tags=["events"])
@@ -18,8 +20,8 @@ SSE_HEARTBEAT_SECONDS = 20
 
 
 @router.get("/events")
-async def get_events():
-    return recent_events
+async def get_events(viewer=Depends(get_viewer)):
+    return await asyncio.to_thread(card_views.events_for, list(recent_events), viewer)
 
 
 def _sse_message(event):
@@ -33,7 +35,7 @@ def _sse_message(event):
 
 
 @router.get("/events/stream")
-async def stream_events(types: Optional[str] = None):
+async def stream_events(types: Optional[str] = None, viewer=Depends(get_viewer)):
     """Server-sent events: every event-stream message received from now on, pushed as it
     arrives (no replay of `recent_events` -- a reconnecting client must not re-hear old
     speech). `?types=audio,...` limits the stream to those event `type`s. Read-only, like
@@ -56,6 +58,8 @@ async def stream_events(types: Optional[str] = None):
                     continue
                 if wanted is not None and event.get("type") not in wanted:
                     continue
+                if not await asyncio.to_thread(card_views.can_see_event, event, viewer):
+                    continue
                 yield _sse_message(event)
         finally:
             unsubscribe_events(queue)
@@ -69,5 +73,6 @@ async def stream_events(types: Optional[str] = None):
 
 
 @router.get("/situational-awareness")
-async def get_sa():
-    return recent_sa if recent_sa else []
+async def get_sa(viewer=Depends(get_viewer)):
+    """This screen's cards, in the order to show them."""
+    return card_views.cards_for(recent_sa, viewer)

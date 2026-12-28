@@ -103,4 +103,16 @@ describe('apiClient', () => {
     expect(response.status).toBe(401)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
+
+  it('names itself a shared screen only when this browser is set as one', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+    globalThis.fetch = fetchMock
+
+    await apiFetch('http://api.test/api/situational-awareness')
+    localStorage.setItem('alfr3d.sharedScreen', 'true')
+    await apiFetch('http://api.test/api/situational-awareness')
+
+    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('X-Alfr3d-Screen')
+    expect(fetchMock.mock.calls[1][1].headers['X-Alfr3d-Screen']).toBe('shared')
+  })
 })

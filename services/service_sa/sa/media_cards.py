@@ -187,6 +187,7 @@ class MediaCards:
                             "priority": 5.5,
                             "resume_type": "terminal",
                             "resume_target": None,
+                            "audience_user_id": surface_state.get("user_id"),
                         },
                     )
                 )
