@@ -27,7 +27,7 @@ def _proposal(**changes):
         confidence=0.6,
         cost_of_being_wrong="trivial",
         reversibility="undoable",
-        predictor="switch_usual_state",
+        predictor="switch_next_change",
     )
     base.update(changes)
     return proposals.Proposal(**base)
