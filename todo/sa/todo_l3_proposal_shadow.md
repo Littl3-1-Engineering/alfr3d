@@ -1,5 +1,8 @@
 # Layer 3: proposals, shadow first (step 2 of the executor-review order)
 
+**2026-12-28: the visible card is now `todo_l3_recommendation_cards.md`**, for every predictor. This replay
+stays the read-only way to judge a predictor before trusting it.
+
 Status 2026-11-20: **the shadow replay is built** (`sa/proposal_shadow.py`, read-only, nothing shown,
 stored or commanded). The visible level-0 proposal card is **not built**, for the reason below, and
 waits for the owner. Follows `todo_l3_executor_spec.md` (review and order of work).
