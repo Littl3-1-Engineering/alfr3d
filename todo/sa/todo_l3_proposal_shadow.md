@@ -4,6 +4,10 @@ Status 2026-11-20: **the shadow replay is built** (`sa/proposal_shadow.py`, read
 stored or commanded). The visible level-0 proposal card is **not built**, for the reason below, and
 waits for the owner. Follows `todo_l3_executor_spec.md` (review and order of work).
 
+**Update 2026-12-28:** the predictor was replaced (`switch_next_change`) and the replay follows it:
+see "Second result" below. Still read-only, still no card. **Replayed on the production lake from the
+branch, not yet deployed.**
+
 ## Why shadow first
 
 The planned step was "proposal cards at level 0, so real outcomes start to exist". Two things
@@ -19,14 +23,16 @@ changed the order:
 
 ## What the replay does
 
-For each switch and each of the last N days (default 14): fit the predictor on the days BEFORE that
-day only; at the start of each hour, if it is off and the predictor is at least 85 % sure it is
-usually on (or on and at most 10 % sure), with confidence at least 0.3, a would-be `switch_on` (or
-`switch_off`) proposal exists (no repeat inside 3 hours). It is labelled by `outcomes.label_action`
+For each switch and each of the last N days (default 14): fit the predictor only on what was known
+when that day began; then every half hour a resident is home, if the predictor is at least 80 % sure
+the household will change the switch within the hour (`PROPOSE_AT`, the same bar
+`proposals.recommend` judges a promotion by), with confidence at least 0.3, a would-be `switch_on` or
+`switch_off` proposal exists (no repeat inside 3 hours). It is labelled by `outcomes.label_action`
 against the next 60 minutes of real state history (whoever changed it), the counts go through
 `outcomes.evidence_from_labels`, and `proposals.recommend` says what a promotion screen would show.
-Autonomous commands are excluded from training. The report puts each switch's **base rate** (how often
-the change happens in that hour anyway) beside the acted-on share, because a lamp turns on within the
+Changes made by a routine, the system or autonomy are
+excluded from training, and one that follows a proposal counts as Alfr3d's, not the household's. The report puts each switch's **base rate** (how often
+the household makes that change within the hour anyway) beside the acted-on share, because a lamp turns on within the
 hour often without any help.
 
 Run it: `python -m sa.proposal_shadow --lake /lake --days 14` (read-only; on the NUC with the same
@@ -41,7 +47,27 @@ the contract's own: "only 0 proposals (need 20)". This agrees with the earlier m
 six switches shows a pattern) and says the same thing more strongly: **a proposal card would have
 shown nothing in the last two weeks, so there is nothing to learn from yet by showing one.**
 
-## What changes the answer, and what to do next
+## Second result (production lake, 35 days to 2026-12-26): old predictor against new
+
+Same lake, same window, one run; the new code was held in memory, nothing on the NUC was changed.
+
+| | proposals | acted on | "off" | "on" | weekend/holiday |
+|---|---|---|---|---|---|
+| `switch_usual_state` (before) | 25 | 15 (60 %) | 14 of 17 | 1 of 8 | none proposed |
+| `switch_next_change` (after) | 49 | 41 (84 %) | 41 of 49 | none proposed | 4 of 6 |
+
+- The base rate for "off" is about 15 % of the half hours asked, so 84 % is real lift.
+- All three lamps are the same habit: they go off together around midnight. **49 proposals are only 23
+  evenings**, so the sample is smaller than it looks.
+- The 8 misses fall on 4 evenings, and each lamp did go off later that night, 11 to 47 minutes after
+  the window closed: late nights, not a wrong habit.
+- No "on" is proposed. Two lamps have a little skill there (0.13 and 0.22), never enough to be 80 %
+  sure, and since 2026-12-07 a routine does most of the switching on.
+- The summed counts now clear `recommend`'s bar (20 proposals, 80 % accepted). That is a replay, just
+  over the bar and on one correlated habit: **not grounds to promote anything.** It is grounds to ask
+  the owner about the visible level-0 card.
+
+## What changes the answer, and what to do next (written 2026-11-20)
 
 - More history (a few more weeks) and more regular switches. Re-run the replay weekly; it is cheap.
 - A lower HIGH/LOW bar would produce proposals, but that is tuning to get an answer; the bars stay
@@ -57,4 +83,5 @@ shown nothing in the last two weeks, so there is nothing to learn from yet by sh
 before it comes on; the base rate is reported; an irregular lamp, too little history and a lamp the
 executor runs all get none; a day is judged only from the days before it (a day the routine breaks
 is labelled ignored); a proposal whose outcome is not yet knowable is not counted; and the module
-cannot reach a device or a network.
+cannot reach a device or a network. Added 2026-12-28: weekends get proposals, an empty house gets none,
+and a routine that got there first is not the household agreeing.
