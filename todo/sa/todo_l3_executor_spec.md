@@ -159,7 +159,8 @@ Built together, none touches a device: `ORIGINS` now includes `autonomy` (item 2
 from the lake by `predictors.autonomy_commands`, and `evaluate_lake` uses it (item 4);
 `recommend()` counts only household-caused `acted_on` as acceptance and shows the unreversed own
 actions separately, and `outcomes.evidence_from_labels` builds the counts with that split (item 5).
-Items 1, 3 and 6 remain for the executor itself.
+Items 1, 3 and 6 remain for the executor itself. (2026-12-28: `switch_next_change` replaced that predictor;
+`predictors.automated_commands` now excludes every change that was not a person's, item 4 included.)
 
 ### Proposed order (each step needs the owner's go; none touches a device by itself)
 
