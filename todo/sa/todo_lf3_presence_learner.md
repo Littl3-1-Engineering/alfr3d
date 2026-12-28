@@ -93,7 +93,7 @@ on nights when the person was seen both in the evening (22:00-24:00) and the nex
 days the old density stands in, which is the case for occasional guests. Presence, stay and daytime all
 use it.
 
-Production lake to 2026-12-26 (from the branch, read-only, **not yet deployed**):
+Production lake to 2026-12-26 (replayed from the branch; merged as #548 and **deployed the evening of 2026-12-27**):
 
 | | old quality | new quality | known nights |
 |---|---|---|---|
@@ -120,8 +120,8 @@ Flag-days, before and after (79 days from 10-09 / 28 days from 11-29):
   home reads as an unusual absence; not fixed here.
 - What it cannot see: "home" while the person is out, daytime errors, and nights whose evening or
   morning was missed too, so it is an upper bound.
-- **On deploy:** advance `parity.MATCHING_INPUTS_SINCE` for presence, stay and daytime to the day after
-  the first nightly fit with this code; until then parity compares new code with old fits.
+- `parity.MATCHING_INPUTS_SINCE` for presence, stay and daytime moved to 2026-12-28, the day after the
+  first fit with this code.
 
 ## Known limits / follow-ups
 
