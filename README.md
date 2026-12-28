@@ -20,6 +20,7 @@ Current release: **v0.5.0 "Learning Curve"** (see [RELEASE_NOTES.md](RELEASE_NOT
 - **Voice and personality.** Text-to-speech through the `speak` service, a configurable personality matrix with quip categories, optional LLM-generated lines, and time-of-day-aware quiet hours.
 - **Cameras.** RTSP streams to the browser as MJPEG or HLS, with snapshots.
 - **Dashboards.** A real-time web UI (WebSocket, no polling) with three pages: **Nexus** (live status and cards), **Domain** (people, devices, floorplan) and **Matrix** (routines, personality, integrations, music, themes, system). The Android **Nexus Launcher** is a separate project and exchanges context with the backend (`/api/context/*`).
+- **System health map.** Matrix, System shows the host machine (processor, memory, storage, disk and network activity, updates, kernel), the containers inside it, the cloud services above it and the devices in the home below, with what depends on what. Owner only, and polled every 5 seconds while it is open. Updates and backups come from the `setup/host_usage.sh` cron.
 - **Self-hosted routing.** Leave-by guidance uses a local OSRM engine, so no paid Maps API and no external request per route.
 
 ## Architecture
