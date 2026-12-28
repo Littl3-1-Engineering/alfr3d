@@ -6,6 +6,7 @@ import 'leaflet/dist/leaflet.css';
 import { API_BASE_URL } from '../config';
 import socket from '../utils/socket';
 import { useTheme } from '../utils/useTheme';
+import { apiFetch } from '../utils/apiClient';
 
 const LocationPanel = ({ setTitle, initialLocation = null }) => {
   const { themeColors } = useTheme();
@@ -52,7 +53,7 @@ const LocationPanel = ({ setTitle, initialLocation = null }) => {
   const fetchEnv = async () => {
     try {
       setError(false);
-      const response = await fetch(`${API_BASE_URL}/api/environment`);
+      const response = await apiFetch(`${API_BASE_URL}/api/environment`);
       if (response.ok) {
         const data = await response.json();
         setEnvData(data);

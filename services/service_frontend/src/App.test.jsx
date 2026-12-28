@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import App from './App'
 import { ThemeProvider } from './utils/ThemeContext'
 import { AuthProvider } from './utils/AuthContext'
@@ -37,6 +37,21 @@ describe('App', () => {
     window.history.pushState({}, '', '/matrix')
     renderApp()
     expect(screen.getByText('Sign In Required')).toBeInTheDocument()
+  })
+
+  it('gates Nexus behind sign-in, unless the backend allows open reads', async () => {
+    renderApp()
+    expect(screen.getByText('Sign In Required')).toBeInTheDocument()
+    cleanup()
+
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+      ok: true,
+      status: 200,
+      json: async () => (String(url).includes('setup-status') ? { state: 'claimed', open_reads: true } : []),
+    })))
+    renderApp()
+    await waitFor(() => expect(screen.queryByText('Sign In Required')).not.toBeInTheDocument())
+    vi.unstubAllGlobals()
   })
 
   it('hides the Domain/Matrix nav links when unauthenticated', () => {

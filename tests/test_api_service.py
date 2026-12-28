@@ -42,6 +42,12 @@ def api_client(api_app):
 
 
 @pytest.fixture(autouse=True)
+def _open_reads(monkeypatch):
+    """These tests are about what each route returns; test_read_gate.py covers who may read it."""
+    monkeypatch.setenv("ALFR3D_OPEN_READS", "true")
+
+
+@pytest.fixture(autouse=True)
 def _clear_api_cache():
     """Clear the shared API cache between tests to avoid cross-test contamination."""
     import dependencies as deps

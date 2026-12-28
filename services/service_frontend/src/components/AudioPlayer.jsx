@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { API_BASE_URL } from '../config';
 import socket from '../utils/socket';
+import { apiFetch } from '../utils/apiClient';
 
 const AudioPlayer = () => {
   const [audioQueue, setAudioQueue] = useState([]);
@@ -18,7 +19,7 @@ const AudioPlayer = () => {
     const checkFileExists = async (retries = 3) => {
       for (let i = 0; i < retries; i++) {
         try {
-          const response = await fetch(API_BASE_URL + nextAudio.audio_url, { method: 'HEAD' });
+          const response = await apiFetch(API_BASE_URL + nextAudio.audio_url, { method: 'HEAD' });
           if (response.ok) {
             return true;
           }

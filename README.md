@@ -62,12 +62,12 @@ Prerequisites: Docker with Compose v2 and BuildKit.
 cp .env.example .env            # then edit credentials; never commit .env
 ./setup/build_images.sh
 docker compose up -d mysql
-docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < setup/createTables.sql
+docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < setup/createTables.sql
 docker compose --profile test up migrate    # applies the Alembic chain (setup/migrations)
 docker compose up -d
 ```
 
-Open `http://localhost` (nginx on port 80). On first run, claim a seeded resident account or generate an `owner` account from the sign-in screen.
+Open `http://localhost` (nginx on port 80). On first run, create the `owner` account from the sign-in screen. No account is seeded.
 
 `service-device` scans the LAN with `arp-scan`, so it runs with host networking. Optional leave-by routing needs a regional dataset first: run `setup/build_routing_extract.sh`, then `docker compose --profile routing up -d routing`.
 
@@ -75,8 +75,10 @@ Integrations (Home Assistant, SmartThings, ESPHome, Spotify, Gmail, Calendar, Op
 
 ## Authentication and secrets
 
-- **Auth.** Every write (`POST`/`PUT`/`DELETE`) needs a bearer token and a role with the right grant; `GET` routes are read-only for anonymous callers. Login returns a short-lived JWT plus a revocable, rotating refresh token, with rate limiting and no username enumeration.
+- **Auth.** Every write (`POST`/`PUT`/`DELETE`) needs a bearer token and a role with the right grant; every read needs a signed-in user of any role, including the `/ws` socket. The few public paths (sign-in, health, the CA certificate, speech audio) are listed in `services/service_api/auth/read_gate.py`, and `ALFR3D_OPEN_READS=true` turns the read check off for a trusted home network. Login returns a short-lived JWT plus a revocable, rotating refresh token, with rate limiting and no username enumeration.
 - **Roles.** `owner` (assignable admin), `resident` (everyday household actions), `guest` (read-only), and `technoking` (a non-assignable backdoor role). The matrix is in `services/service_api/auth/permissions.py`.
+- **Published ports.** MySQL, Redis, Kafka, Zookeeper and the routing engine listen on `127.0.0.1` only. `INFRA_BIND_ADDRESS` changes that.
+- **Older installs.** Databases created before December 2026 contain a seeded admin account whose password hash is public. The API logs a `SECURITY` warning at startup until that password is changed.
 - **Lockout recovery.** `setup/reset_owner_password.py` resets a password directly against the database, for a solo-owner household with nobody else to reset it.
 - **Secrets at rest.** Integration credentials are Fernet-encrypted (`services/common/secrets_utils.py`). The key is generated on first boot into the `secrets_data` volume. **Back up that volume:** if it is lost, every stored credential must be re-entered.
 - **Local HTTPS.** `service-tls` creates a private CA once (never regenerated, since a new CA forces every paired Deck to re-pair) and re-issues the nginx certificate when addresses change. The Deck pairs by fetching the public CA from `GET /api/tls/ca`. After moving the box to a new network, run `setup/tls_reissue.sh`.

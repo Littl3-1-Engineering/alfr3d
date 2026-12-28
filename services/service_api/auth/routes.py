@@ -34,6 +34,7 @@ from models import (
 from auth import jwt_utils, password_utils, tokens
 from auth.dependencies import CurrentUser, require_auth, require_permission
 from auth.rate_limit import check_rate_limit
+from auth.read_gate import open_reads
 
 logger = logging.getLogger("ApiLog")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -74,6 +75,11 @@ def _issue_tokens(user_id, user_type):
         "refresh_token": tokens.issue_refresh_token(user_id),
         "token_type": "bearer",
     }
+
+
+# Rows that stand for "nobody" and for the house itself. They are never a person's account, so they
+# can't be claimed and don't count as somebody waiting to claim one.
+_SYSTEM_USERNAMES = ("unknown", "alfr3d")
 
 
 def _claimed_user_count(cursor) -> int:
@@ -156,7 +162,7 @@ async def claim_account(data: ClaimAccountRequest, request: Request):
     with db_connection() as db:
         cursor = db.cursor()
         row = _user_by_username(cursor, data.username)
-        if not row:
+        if not row or data.username.lower() in _SYSTEM_USERNAMES:
             raise unable_to_claim
         user_id, existing_hash, user_type = row
         if existing_hash:
@@ -179,24 +185,32 @@ async def setup_status():
     unclaimed usernames is the entire point (see claimable_users below), not a leak."""
     with db_connection() as db:
         cursor = db.cursor()
-        cursor.execute("SELECT COUNT(*) FROM user")
+        cursor.execute(
+            "SELECT COUNT(*) FROM user WHERE username NOT IN (%s, %s)", _SYSTEM_USERNAMES
+        )
         total_users = cursor.fetchone()[0]
 
         if total_users == 0:
-            return {"state": "empty", "claimable_users": []}
+            return {"state": "empty", "claimable_users": [], "open_reads": open_reads()}
 
         if _claimed_user_count(cursor) > 0:
-            return {"state": "claimed", "claimable_users": []}
+            return {"state": "claimed", "claimable_users": [], "open_reads": open_reads()}
 
         cursor.execute(
             "SELECT u.id, u.username, ut.type FROM user u "
             "JOIN user_types ut ON u.type = ut.id "
-            "WHERE u.password_hash IS NULL OR u.password_hash = ''"
+            "WHERE (u.password_hash IS NULL OR u.password_hash = '') "
+            "AND u.username NOT IN (%s, %s)",
+            _SYSTEM_USERNAMES,
         )
         claimable_users = [
             {"id": row[0], "username": row[1], "type": row[2]} for row in cursor.fetchall()
         ]
-        return {"state": "unclaimed", "claimable_users": claimable_users}
+        return {
+            "state": "unclaimed",
+            "claimable_users": claimable_users,
+            "open_reads": open_reads(),
+        }
 
 
 @router.post("/bootstrap")

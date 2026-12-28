@@ -4,6 +4,7 @@ import PropTypes from 'prop-types';
 import { API_BASE_URL } from '../config';
 import socket from '../utils/socket';
 import { containerStatus, statusColor, utilization } from '../utils/containerStatus';
+import { apiFetch } from '../utils/apiClient';
 
 const ContainerHealth = ({ initialContainers = null }) => {
   const [selectedContainer, setSelectedContainer] = useState(null);
@@ -14,7 +15,7 @@ const ContainerHealth = ({ initialContainers = null }) => {
   const fetchContainers = async () => {
     try {
       setError(false);
-      const response = await fetch(API_BASE_URL + '/api/containers');
+      const response = await apiFetch(API_BASE_URL + '/api/containers');
       if (response.ok) {
         const data = await response.json();
         setContainers(data);
