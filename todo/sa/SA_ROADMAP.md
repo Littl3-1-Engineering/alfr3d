@@ -104,7 +104,8 @@ replaces `entity_baselines`' per-type column reuse.
 - **sufficiency**: effective sample size / posterior width.
 - **coverage**: share of expected observations actually present in the window (sensor dropouts,
   arp outages lower it).
-- **source_quality**: per-source reliability learned in silver (per-device arp artifact rate;
+- **source_quality**: for presence, stay and daytime the share of known-home night minutes that
+  presence called home (2026-12-28, not yet deployed), not how often a phone is seen; elsewhere per-source reliability learned in silver (per-device arp artifact rate;
   2 km coarse location scores low).
 - **stability**: lowered by recent drift or a regime change (e.g. the house move).
 

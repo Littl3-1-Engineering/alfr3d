@@ -86,6 +86,13 @@ QUALITY_WINDOW_DAYS = 28
 # Density below that means a phone that sleeps its radio, which makes presence harder to see.
 EXPECTED_SIGHTING_DENSITY = 0.9
 QUALITY_FLOOR = 0.3
+# What confidence needs to know is whether presence was right, not how chatty the phone is. The
+# answer is known at night: someone seen both late in the evening and early the next morning slept
+# at home, so every minute between must read "home". Hours are local; the morning ends at 09:00.
+NIGHT_HOURS = 6  # the minutes judged: 00:00-06:00
+EVENING_HOURS = 2  # seen at some point in 22:00-24:00
+MORNING_HOURS = 3  # and at some point in 06:00-09:00
+MIN_KNOWN_NIGHTS = 7  # fewer than this and the sighting density stands in
 STABILITY_WINDOW_DAYS = 14
 # How much the recent prediction error may exceed the error before it before stability hits 0.
 STABILITY_SCALE = 0.25
@@ -242,18 +249,67 @@ def coverage_of(all_rows, ref):
     return sum(1 for r in window if r[4]) / len(window)
 
 
-def source_quality_of(intervals, ref):
+def _sighting_density(intervals, ref):
     """Sightings per minute present over the last QUALITY_WINDOW_DAYS, against the density a
-    steadily connected phone produces. intervals: (start_utc, end_utc, sightings)."""
+    steadily connected phone produces. It says how often a phone is seen, not whether presence was
+    right, so it only stands in while too few nights are known."""
     cutoff = datetime.combine(ref - timedelta(days=QUALITY_WINDOW_DAYS), datetime.min.time())
     sightings = minutes = 0.0
     for start, end, n in intervals:
         if end >= cutoff:
             sightings += n
             minutes += (end - start).total_seconds() / 60.0 + 1.0
-    if minutes <= 0:
-        return QUALITY_FLOOR
-    return max(QUALITY_FLOOR, min(1.0, (sightings / minutes) / EXPECTED_SIGHTING_DENSITY))
+    return (sightings / minutes) / EXPECTED_SIGHTING_DENSITY if minutes > 0 else 0.0
+
+
+def _seen_minutes(intervals, start, end):
+    """Minutes of [start, end) that the intervals call home. An interval includes its last minute;
+    adjacent ones are merged so no minute counts twice."""
+    total, reached = 0.0, start
+    for s, e, _n in intervals:
+        s, e = max(s, reached), min(e + timedelta(minutes=1), end)
+        if e > s:
+            total += (e - s).total_seconds() / 60.0
+            reached = e
+    return total
+
+
+def night_accuracy(intervals, ref, zone=None):
+    """(share of known-home night minutes that presence called home, nights known) over the
+    QUALITY_WINDOW_DAYS up to `ref`; (None, 0) when no night is known.
+
+    A night is known when the person was seen in both the evening before and the morning after. It
+    catches the error that matters here, a sleeping phone read as an absence. It cannot see the
+    opposite one (home while away), nor a night whose evening or morning was missed too."""
+    tz = ZoneInfo(zone or silver.TIMEZONE)
+
+    def utc(local):
+        return local.replace(tzinfo=tz).astimezone(timezone.utc).replace(tzinfo=None)
+
+    ordered = sorted(intervals)
+    seen = asked = 0.0
+    nights = 0
+    for back in range(QUALITY_WINDOW_DAYS):
+        midnight = datetime.combine(ref - timedelta(days=back), datetime.min.time())
+        start, end = utc(midnight), utc(midnight + timedelta(hours=NIGHT_HOURS))
+        evening = utc(midnight - timedelta(hours=EVENING_HOURS))
+        morning = utc(midnight + timedelta(hours=NIGHT_HOURS + MORNING_HOURS))
+        near = [i for i in ordered if i[1] >= evening and i[0] < morning]
+        if not (_seen_minutes(near, evening, start) and _seen_minutes(near, end, morning)):
+            continue
+        nights += 1
+        seen += _seen_minutes(near, start, end)
+        asked += (end - start).total_seconds() / 60.0
+    return (seen / asked if nights else None), nights
+
+
+def source_quality_of(intervals, ref, zone=None):
+    """How far this person's presence can be believed, QUALITY_FLOOR to 1.0: `night_accuracy` once
+    MIN_KNOWN_NIGHTS nights are known, the sighting density until then. intervals: (start_utc,
+    end_utc, sightings)."""
+    accuracy, nights = night_accuracy(intervals, ref, zone)
+    quality = accuracy if nights >= MIN_KNOWN_NIGHTS else _sighting_density(intervals, ref)
+    return max(QUALITY_FLOOR, min(1.0, quality))
 
 
 class PresenceLearner(Learner):
