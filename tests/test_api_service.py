@@ -2,6 +2,7 @@
 
 import decimal
 import os
+import re
 import sys
 from datetime import date, datetime
 from unittest.mock import patch, MagicMock
@@ -2482,6 +2483,20 @@ def test_teach_me_filters_are_parameters(api_client):
         assert (
             api_client.get("/api/context/teach-me", params=bad, headers=_owner()).status_code == 422
         )
+
+
+def test_teach_me_quotes_the_reserved_signal_column(api_client):
+    """`signal` is a reserved word in MySQL, so unquoted it fails every request with a 500."""
+    cm, cursor = _teach_db()
+    with patch("routes.context.db_connection", return_value=cm):
+        response = api_client.get(
+            "/api/context/teach-me", params={"signal": "presence"}, headers=_owner()
+        )
+    assert response.status_code == 200
+    for call in cursor.execute.call_args_list:
+        sql = call.args[0]
+        assert "`signal` = %s" in sql
+        assert not re.search(r"(?<!`)\bsignal\b", sql)
 
 
 def test_teach_me_before_the_tables_exist_is_unavailable_not_an_error(api_client):
