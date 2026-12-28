@@ -6,7 +6,7 @@ waits for the owner. Follows `todo_l3_executor_spec.md` (review and order of wor
 
 **Update 2026-12-28:** the predictor was replaced (`switch_next_change`) and the replay follows it:
 see "Second result" below. Still read-only, still no card. **Replayed on the production lake from the
-branch, not yet deployed.**
+branch, then merged as #547 and deployed the evening of 2026-12-27.**
 
 ## Why shadow first
 
