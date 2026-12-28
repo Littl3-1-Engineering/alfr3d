@@ -73,7 +73,7 @@ class TestConfidence:
 
     def test_a_long_record_of_accepts_does_not_drown_new_dismissals(self):
         accepts = [_row("accept", d) for d in range(10, 60)]
-        assert _score(accepts + [_row("dismissed", d) for d in range(1, 9)], p=0.85) < 0.8
+        assert _score(accepts + [_row("dismissed", d) for d in range(1, 5)], p=0.85) < 0.8
 
     def test_accepts_buy_tolerance_for_a_dismissal(self):
         no = [_row("dismissed", d) for d in (1, 2)]
@@ -159,7 +159,7 @@ class TestCards:
         return _recommend(
             [_profile("switch.a", p=0.95), _profile("switch.b", p=0.85)],
             {"switch.a": _device(1, "Lamp A"), "switch.b": _device(2, "Lamp B")},
-            {("switch_off", 1): A(1.0, 0.0, 1, 0, NOW - timedelta(days=1))},
+            {("switch_off", 1): A((1.0,), 1, 0, NOW - timedelta(days=1))},
         )
 
     def test_one_question_for_what_is_done_the_same_way_at_once(self):
