@@ -54,8 +54,8 @@ class ConnectionManager:
     def __init__(self):
         self.active_connections: List[Any] = []
 
-    async def connect(self, websocket):
-        await websocket.accept()
+    async def connect(self, websocket, subprotocol=None):
+        await websocket.accept(subprotocol=subprotocol)
         self.active_connections.append(websocket)
 
     def disconnect(self, websocket):

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import logging
 import random
+import secrets
 import threading
 import time
 from common import jsonutil  # noqa: E402
@@ -263,7 +264,7 @@ def generate_tts(
             if tts_instance:
                 # Generate unique filename
                 timestamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
-                filename = f"speech_{timestamp}.wav"  # XTTS outputs WAV
+                filename = f"speech_{timestamp}_{secrets.token_hex(8)}.wav"  # XTTS outputs WAV
                 filepath = os.path.join(AUDIO_STORAGE_PATH, filename)
 
                 # Generate speech
@@ -308,7 +309,7 @@ def generate_tts(
     try:
         # Generate unique filename
         timestamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
-        filename = f"speech_{timestamp}.mp3"
+        filename = f"speech_{timestamp}_{secrets.token_hex(8)}.mp3"
         filepath = os.path.join(AUDIO_STORAGE_PATH, filename)
 
         # Use gTTS with UK voice

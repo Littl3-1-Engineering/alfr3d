@@ -1,9 +1,9 @@
 """FastAPI auth dependencies: get_current_user_optional / require_auth / require_permission.
 
-Design (todo/todo_auth_rbac.md): unauthenticated callers get read-only access everywhere (GET
-routes stay undecorated, never call these). Every write route (POST/PUT/DELETE) is wrapped with
-`Depends(require_permission(resource, action))` -- 401 if no/invalid token, 403 if authenticated
-but the role lacks the grant for that resource+action.
+Design (todo/todo_auth_rbac.md): reads need a signed-in user of any role, enforced for all GET
+routes at once by auth/read_gate.py, so they stay undecorated here. Every write route
+(POST/PUT/DELETE) is wrapped with `Depends(require_permission(resource, action))` -- 401 if no or
+an invalid token, 403 if authenticated but the role lacks the grant for that resource+action.
 """
 
 from dataclasses import dataclass
@@ -14,7 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from auth import jwt_utils, permissions
 
 # auto_error=False: a missing Authorization header must fall through to
-# get_current_user_optional() returning None (anonymous/read-only), not an automatic 403 from
+# get_current_user_optional() returning None (anonymous), not an automatic 403 from
 # HTTPBearer itself.
 _bearer_scheme = HTTPBearer(auto_error=False)
 

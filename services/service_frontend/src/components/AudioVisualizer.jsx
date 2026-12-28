@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { API_BASE_URL } from '../config';
+import { apiFetch } from '../utils/apiClient';
 
 const BAR_COUNT = 56;
 const WINDOW_SEC = 6;
@@ -52,7 +53,7 @@ const AudioVisualizer = ({ trackId, isPlaying, progressMs }) => {
       return undefined;
     }
 
-    fetch(`${API_BASE_URL}/api/music/spotify/audio-analysis/${trackId}`)
+    apiFetch(`${API_BASE_URL}/api/music/spotify/audio-analysis/${trackId}`)
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         if (cancelled) return;
