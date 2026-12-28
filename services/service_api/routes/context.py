@@ -1284,7 +1284,11 @@ async def get_teach_me(
     i_where, i_params = ["computed_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)"], [days]
     i_where.append("COALESCE(confidence, 0) >= %s")
     i_params.append(min_confidence)
-    for column, value in (("learner", learner), ("subject_type", subject_type), ("signal", signal)):
+    for column, value in (
+        ("learner", learner),
+        ("subject_type", subject_type),
+        ("`signal`", signal),
+    ):
         if value:
             p_where.append(f"{column} = %s")
             p_params.append(value)
@@ -1294,15 +1298,15 @@ async def get_teach_me(
         with db_connection() as db:
             cursor = db.cursor()
             cursor.execute(
-                "SELECT learner, learner_version, subject_type, subject_id, signal, params, n_eff, "
-                "coverage, source_quality, stability, fitted_from, fitted_to, computed_at "
+                "SELECT learner, learner_version, subject_type, subject_id, `signal`, params, "
+                "n_eff, coverage, source_quality, stability, fitted_from, fitted_to, computed_at "
                 f"FROM sa_profiles {'WHERE ' + ' AND '.join(p_where) if p_where else ''} "
-                "ORDER BY learner, subject_type, subject_id, signal LIMIT %s",
+                "ORDER BY learner, subject_type, subject_id, `signal` LIMIT %s",
                 p_params + [limit],
             )
             profiles = cursor.fetchall()
             cursor.execute(
-                "SELECT layer, kind, subject_type, subject_id, signal, context, window_start, "
+                "SELECT layer, kind, subject_type, subject_id, `signal`, context, window_start, "
                 "window_end, observed, expected, probability, surprise, confidence, n_eff, "
                 f"evidence, learner, computed_at FROM sa_inferences WHERE {' AND '.join(i_where)} "
                 "ORDER BY computed_at DESC, id DESC LIMIT %s",

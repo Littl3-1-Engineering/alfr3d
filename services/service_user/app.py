@@ -609,7 +609,7 @@ if __name__ == "__main__":
         messages = consumer.poll(timeout_ms=1000)
         for topic_partition, msgs in messages.items():
             for message in msgs:
-                msg_value = message.value.decode("ascii")
+                msg_value = message.value.decode("utf-8")
                 if msg_value == "alfr3d-user.exit":
                     logger.info("Received exit request. Stopping service.")
                     shutdown_event.set()
@@ -617,7 +617,7 @@ if __name__ == "__main__":
                 if msg_value == "refresh-all":
                     refresh_all()
                 if message.key:
-                    key = message.key.decode("ascii")
+                    key = message.key.decode("utf-8")
                     if key == "create":
                         usr = User()
                         usr.name = msg_value
