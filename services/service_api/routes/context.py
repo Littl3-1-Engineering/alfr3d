@@ -26,7 +26,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-import orjson
+from common import jsonutil  # noqa: E402
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from common import db_connection, get_day_context
@@ -49,7 +49,7 @@ def _upsert_config_json(cursor, key, value_dict):
     """UPDATE-then-INSERT-if-0-rows upsert of a JSON blob into `config`, the same pattern
     spotify_utils.save_spotify_credentials() and alfr3ddaemon._write_now_playing_config() use.
     Factored out here now that this file has two callers."""
-    value = orjson.dumps(value_dict).decode("utf-8")
+    value = jsonutil.dumps(value_dict).decode("utf-8")
     cursor.execute("UPDATE config SET value = %s WHERE name = %s", (value, key))
     if cursor.rowcount == 0:
         cursor.execute("INSERT INTO config (name, value) VALUES (%s, %s)", (key, value))
@@ -227,7 +227,7 @@ async def report_attention_telemetry(
                 (
                     unlock_count,
                     switch_count,
-                    orjson.dumps(dwell_by_category_ms).decode("utf-8"),
+                    jsonutil.dumps(dwell_by_category_ms).decode("utf-8"),
                     window_start_ms,
                     window_end_ms,
                     reported_at,
@@ -735,7 +735,7 @@ def _playback_value():
         row = cursor.fetchone()
     if not row or not row[0]:
         return None
-    return orjson.loads(row[0])
+    return jsonutil.loads(row[0])
 
 
 @router.get("/context/snapshot")
@@ -862,8 +862,8 @@ async def report_device_snapshot(
             cursor.execute("SELECT value FROM config WHERE name = %s", (DEVICE_CONTEXT_CONFIG_KEY,))
             row = cursor.fetchone()
             try:
-                stored = orjson.loads(row[0]) if row and row[0] else {}
-            except orjson.JSONDecodeError:
+                stored = jsonutil.loads(row[0]) if row and row[0] else {}
+            except jsonutil.JSONDecodeError:
                 stored = {}  # a corrupt row is replaced, not propagated
             devices = stored.get("devices")
             if not isinstance(devices, dict):
@@ -1004,7 +1004,9 @@ def _ledger_entry(row):
         "window_days": window,
         "retention_days": retention,
         "privacy": privacy,
-        "readers": orjson.loads(readers) if isinstance(readers, (str, bytes)) else (readers or []),
+        "readers": (
+            jsonutil.loads(readers) if isinstance(readers, (str, bytes)) else (readers or [])
+        ),
         "provenance": provenance,
         "identity": identity,
         "note": note,
@@ -1063,7 +1065,7 @@ _FINDING_STATUSES = ("effect", "insufficient_evidence", "not_tested")
 def _finding(row, effect_nights, nights):
     (target, feature, lag, method, status, reason, n, effect, unit, improvement, p, p_adj,
      fitted_from, fitted_to, evidence) = row  # fmt: skip
-    detail = orjson.loads(evidence) if isinstance(evidence, (str, bytes)) else (evidence or {})
+    detail = jsonutil.loads(evidence) if isinstance(evidence, (str, bytes)) else (evidence or {})
     return {
         "profile": {
             "target": target,
@@ -1183,8 +1185,8 @@ TEACH_ME_MAX_DAYS = 90
 def _json_value(value):
     if isinstance(value, (str, bytes)):
         try:
-            return orjson.loads(value)
-        except orjson.JSONDecodeError:
+            return jsonutil.loads(value)
+        except jsonutil.JSONDecodeError:
             return None
     return value
 

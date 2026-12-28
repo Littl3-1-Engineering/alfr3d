@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 shutdown_event = threading.Event()
 
 # Third-party imports
-import orjson  # noqa: E402
+from common import jsonutil  # noqa: E402
 import pymysql  # Changed from MySQLdb to pymysql  # noqa: E402
 from kafka import KafkaConsumer  # noqa: E402
 from kafka.errors import KafkaError  # noqa: E402
@@ -88,7 +88,7 @@ def send_event(event_type, message):
             "time": datetime.now(timezone.utc).isoformat(),
         }
         try:
-            producer.send("event-stream", orjson.dumps(event))
+            producer.send("event-stream", jsonutil.dumps(event))
             producer.flush()
             logger.info(f"Sent event: {event}")
         except KafkaError as e:
@@ -171,7 +171,7 @@ class User:
             "message": f"New user {self.name} created",
             "time": datetime.now(timezone.utc).isoformat(),
         }
-        producer.send("event-stream", orjson.dumps(event))
+        producer.send("event-stream", jsonutil.dumps(event))
         return True
 
     def get(self):
@@ -424,7 +424,7 @@ def update_user_state(user, cursor, db, stat, producer, last_online):
                 "subject_id": str(user[0]),
                 "verb": "came_online",
             }
-            producer.send("event-stream", orjson.dumps(event))
+            producer.send("event-stream", jsonutil.dumps(event))
     else:
         logger.info("User is offline")
         if user[5] == stat["online"]:
@@ -447,7 +447,7 @@ def update_user_state(user, cursor, db, stat, producer, last_online):
                 "subject_id": str(user[0]),
                 "verb": "went_offline",
             }
-            producer.send("event-stream", orjson.dumps(event))
+            producer.send("event-stream", jsonutil.dumps(event))
 
     try:
         db.commit()

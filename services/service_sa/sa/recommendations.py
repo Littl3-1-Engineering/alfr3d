@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
 
-import orjson
+from common import jsonutil  # noqa: E402
 
 from sa import predictors, proposals
 from sa.learners.base import Inference, Profile
@@ -390,7 +390,7 @@ def load_devices(conn):
     )
     out = {}
     for device_id, name, entity, last_state in cursor.fetchall():
-        state = (orjson.loads(last_state) if last_state else {}).get("state")
+        state = (jsonutil.loads(last_state) if last_state else {}).get("state")
         out[entity] = {"id": device_id, "name": name, "state": state}
     return out
 

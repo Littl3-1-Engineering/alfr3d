@@ -1,5 +1,5 @@
 import os
-import orjson
+from . import jsonutil
 import logging
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ def get_producer(use_json_serializer=True):
                 def serialize_value(v):
                     if isinstance(v, bytes):
                         return v
-                    return orjson.dumps(v)
+                    return jsonutil.dumps(v)
 
                 producer = KafkaProducer(
                     bootstrap_servers=[kafka_url],

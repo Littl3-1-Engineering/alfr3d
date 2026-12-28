@@ -8,7 +8,7 @@ import socket
 import subprocess
 from datetime import datetime, timezone
 
-import orjson
+from common import jsonutil  # noqa: E402
 import requests
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -242,12 +242,12 @@ async def save_config(data: dict, _perm=Depends(require_permission("system", "up
         content = data.get("content")
         if content is None:
             raise HTTPException(status_code=400, detail="content is required")
-        parsed = orjson.loads(content)
+        parsed = jsonutil.loads(content)
         os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
         with open(CONFIG_PATH, "w") as f:
-            f.write(orjson.dumps(parsed, option=orjson.OPT_INDENT_2).decode())
+            f.write(jsonutil.dumps(parsed, indent=2).decode())
         return {"message": "Config saved", "path": CONFIG_PATH}
-    except orjson.JSONDecodeError as e:
+    except jsonutil.JSONDecodeError as e:
         raise HTTPException(status_code=400, detail=f"Invalid JSON: {str(e)}")
     except HTTPException:
         raise
@@ -330,8 +330,8 @@ def _project_name() -> str:
 def _read_update_status():
     try:
         with open(STATUS_FILE_PATH, "rb") as f:
-            return orjson.loads(f.read())
-    except (FileNotFoundError, orjson.JSONDecodeError):
+            return jsonutil.loads(f.read())
+    except (FileNotFoundError, jsonutil.JSONDecodeError):
         return None
 
 

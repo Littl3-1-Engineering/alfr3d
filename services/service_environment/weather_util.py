@@ -1,7 +1,7 @@
 # Adapted for containerization: logging to stdout, MySQLdb to pymysql
 """Utility functions for fetching and processing weather data from OpenWeatherMap API."""
 
-import orjson  # used to handle jsons returned from www
+from common import jsonutil  # noqa: E402
 import os  # used to allow execution of system level commands
 import math  # used to round numbers
 import logging  # needed for useful logs
@@ -74,7 +74,7 @@ def send_event(event_type, message, subject_type=None, subject_id=None, verb=Non
             event["subject_id"] = subject_id
             event["verb"] = verb
         try:
-            p.send("event-stream", orjson.dumps(event))
+            p.send("event-stream", jsonutil.dumps(event))
             p.flush()
             logger.info(f"Sent event: {event}")
         except KafkaError as e:
@@ -111,7 +111,7 @@ def parse_weather(cursor, lat, lon):
         + apikey
     )
     try:
-        weatherData = orjson.loads(urlopen(url).read())
+        weatherData = jsonutil.loads(urlopen(url).read())
 
     except OSError as e:
         logger.error(f"Network error getting weather data: {e}")
@@ -649,7 +649,7 @@ def get_forecast(lat, lon, hours_ahead=6):
         + apikey
     )
     try:
-        forecastData = orjson.loads(urlopen(url).read())
+        forecastData = jsonutil.loads(urlopen(url).read())
     except OSError as e:
         logger.error(f"Network error getting forecast data: {e}")
         parsed_url = urlparse(url)

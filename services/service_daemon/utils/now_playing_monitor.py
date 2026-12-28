@@ -20,7 +20,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-import orjson
+from common import jsonutil  # noqa: E402
 
 from common import get_producer
 from common import spotify_utils as spotify_api
@@ -105,7 +105,7 @@ def _publish(event):
     if not p:
         logger.warning("No Kafka producer available; dropping now-playing event")
         return
-    p.send("event-stream", orjson.dumps(event))
+    p.send("event-stream", jsonutil.dumps(event))
     logger.info(f"Published now-playing event: {event.get('message')}")
 
 
