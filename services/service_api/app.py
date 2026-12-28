@@ -9,7 +9,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-import orjson
+from common import jsonutil  # noqa: E402
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -203,7 +203,7 @@ async def consume_events():
             except asyncio.TimeoutError:
                 continue
             try:
-                data = orjson.loads(value)
+                data = jsonutil.loads(value)
                 events_to_send = data if isinstance(data, list) else [data]
                 if isinstance(data, list):
                     recent_events.extend(data)
@@ -214,7 +214,7 @@ async def consume_events():
                 await manager.broadcast("events", recent_events)
                 publish_events(events_to_send)
                 await _persist_household_events(events_to_send)
-            except orjson.JSONDecodeError as e:
+            except jsonutil.JSONDecodeError as e:
                 logger.error(f"Error processing event message: {str(e)}")
             except Exception as e:
                 logger.error(f"Error handling event: {str(e)}")
@@ -238,7 +238,7 @@ async def consume_sa():
             except asyncio.TimeoutError:
                 continue
             try:
-                data = orjson.loads(value)
+                data = jsonutil.loads(value)
                 recent_sa.clear()
                 if isinstance(data, list):
                     recent_sa.extend(data)
@@ -246,7 +246,7 @@ async def consume_sa():
                     recent_sa.append(data)
                 logger.info(f"Received SA: {data}")
                 await manager.broadcast("situational_awareness", recent_sa)
-            except orjson.JSONDecodeError as e:
+            except jsonutil.JSONDecodeError as e:
                 logger.error(f"Error processing SA message: {str(e)}")
             except Exception as e:
                 logger.error(f"Error handling SA message: {str(e)}")

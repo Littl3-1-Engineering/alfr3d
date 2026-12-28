@@ -411,10 +411,10 @@ class TestHeartbeatAndConsumerRetry:
 
 def test_intent_is_passed_to_prompt_builder():
     """A routine's `intent` in the speak payload reaches build_llm_system_prompt."""
-    import orjson
+    from common import jsonutil
 
     message = MagicMock()
-    message.value = orjson.dumps(
+    message.value = jsonutil.dumps(
         {"text": "Good night, everyone.", "bypass_sleeping_gate": True, "intent": "goodnight"}
     )
     with patch("services.service_speak.app.get_mute_state", lambda: (False, False)), patch(

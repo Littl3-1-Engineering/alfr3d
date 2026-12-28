@@ -3,7 +3,7 @@
 import logging
 from datetime import datetime, timezone
 
-import orjson
+from common import jsonutil  # noqa: E402
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from common import spotify_utils, db_connection, db_utils
@@ -119,7 +119,7 @@ async def get_now_playing():
                 "is_playing": False,
                 "updated_at": None,
             }
-        return orjson.loads(row[0])
+        return jsonutil.loads(row[0])
     except Exception as e:
         logger.error(f"Error getting now-playing: {e}")
         raise HTTPException(status_code=500, detail=str(e))

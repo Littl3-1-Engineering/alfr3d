@@ -38,7 +38,7 @@ import logging
 import os
 from datetime import timedelta, timezone
 
-import orjson
+from common import jsonutil  # noqa: E402
 import pymysql
 from common.presence_utils import summarize_online_devices
 
@@ -220,7 +220,7 @@ def fetch_esphome_climate_snapshot():
         temperature_c, temperature_online = None, False
         humidity_pct, humidity_online = None, False
         for name, online, last_state_json in cursor.fetchall():
-            state = orjson.loads(last_state_json).get("state") if last_state_json else None
+            state = jsonutil.loads(last_state_json).get("state") if last_state_json else None
             if "temperature" in name.lower() and temperature_c is None:
                 temperature_c, temperature_online = state, bool(online)
             elif "humidity" in name.lower() and humidity_pct is None:

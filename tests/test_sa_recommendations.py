@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import orjson
+from common import jsonutil
 import pytest
 
 from services.service_sa.sa import engine, outcomes, predictors, recommendations as rec
@@ -182,7 +182,7 @@ class TestCards:
         rows = rec.inferences(self._found())
         assert {(r.layer, r.kind, r.signal) for r in rows} == {(3, "proposal", "switch_off")}
         assert rows[0].window_start == datetime(2026, 11, 18, 23, 0)
-        orjson.dumps([r.evidence for r in rows])
+        jsonutil.dumps([r.evidence for r in rows])
 
 
 class TestRegistry:
@@ -216,7 +216,7 @@ class TestFit:
 
     def test_a_regular_habit_goes_from_history_to_card(self):
         (profile,) = self._fit(self._lamp(35), 35)  # the id too long to store is skipped
-        orjson.dumps(profile.params)
+        jsonutil.dumps(profile.params)
         assert set(profile.params["actions"]) == {"switch_on", "switch_off"}
         assert profile.fitted_to == date(2026, 11, 17)
         off = profile.params["actions"]["switch_off"]

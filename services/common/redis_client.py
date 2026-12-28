@@ -3,7 +3,7 @@
 import decimal
 import os
 import logging
-import orjson
+from . import jsonutil
 from typing import Any, Optional
 
 logger = logging.getLogger("ApiLog")
@@ -60,14 +60,14 @@ def redis_get(key: str) -> Optional[Any]:
         val = r.get(key)
         if val is None:
             return None
-        return orjson.loads(val)
+        return jsonutil.loads(val)
     except Exception as e:
         logger.warning(f"Redis GET error for {key}: {e}")
         return None
 
 
 def _json_default(obj: Any) -> Any:
-    """Last-resort encoder for types orjson has no native handler for.
+    """Last-resort encoder for types jsonutil has no built-in handler for.
 
     `decimal.Decimal` is the one that actually bites: MySQL returns every DECIMAL column as one,
     so any cached payload built straight off such a row used to raise and kill the write. Callers
@@ -85,7 +85,7 @@ def redis_set(key: str, value: Any, ttl: int = 300) -> bool:
     if r is None:
         return False
     try:
-        r.setex(key, ttl, orjson.dumps(value, default=_json_default))
+        r.setex(key, ttl, jsonutil.dumps(value, default=_json_default))
         return True
     except TypeError as e:
         # A payload this function cannot encode is a code defect, not an operational blip -- it

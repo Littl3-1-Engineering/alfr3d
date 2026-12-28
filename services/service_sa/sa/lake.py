@@ -38,7 +38,7 @@ from datetime import date, datetime, time as dtime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-import orjson
+from common import jsonutil  # noqa: E402
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pymysql
@@ -126,7 +126,7 @@ def _convert(value):
     if isinstance(value, timedelta):  # MySQL TIME
         return str(value)
     if isinstance(value, (dict, list)):
-        return orjson.dumps(value).decode()
+        return jsonutil.dumps(value).decode()
     if isinstance(value, (bytes, bytearray)):
         return value.hex()
     return value

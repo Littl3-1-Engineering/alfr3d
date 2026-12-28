@@ -106,7 +106,7 @@ def _entity(state, **attributes):
 
 
 def _stored(state, **attributes):
-    return ha_utils.orjson.dumps(
+    return ha_utils.jsonutil.dumps(
         {
             "entity_id": "switch.lamp",
             "state": state,
