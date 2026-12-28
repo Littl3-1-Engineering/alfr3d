@@ -108,9 +108,11 @@ class ShadowRunner:
         e, o = inference.expected or {}, inference.observed or {}
         what = inference.evidence.get("series") or inference.evidence.get("device") or ""
         what = what or inference.evidence.get("stream") or inference.subject_id
+        # A finding past a fixed limit (device_health's "unavailable") has no probability to report.
+        p = "" if inference.probability is None else f"p={inference.probability:.2g} "
         return (
             f"{what} {o.get('direction') or o.get('state') or ''} "
-            f"p={inference.probability:.2g} conf={inference.confidence:.2f} {e}".replace("  ", " ")
+            f"{p}conf={inference.confidence:.2f} {e}".replace("  ", " ")
         ).strip()
 
     @staticmethod
