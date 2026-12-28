@@ -100,6 +100,12 @@ class TestDecideDisplays:
     }
     DISK_HEALTH_CARD = {"mode": "disk_health", "content": "dh", "priority": 5.9}
     BACKUP_HEALTH_CARD = {"mode": "backup_health", "content": "bh", "priority": 5.85}
+    RECOMMENDATION_CARD = {
+        "mode": "recommendation",
+        "content": "Turn off Lamp?",
+        "priority": 2.45,
+        "data": {"subject_key": "switch_off:7", "actions": []},
+    }
     DEVICE_HEALTH_CARD = {
         "mode": "device_health",
         "content": "C200 has been offline for 10 h",
@@ -253,6 +259,7 @@ class TestDecideDisplays:
         check_disk_health=None,
         check_backup_health=None,
         check_device_health=None,
+        check_recommendation=None,
     ):
         """Build a SAEngine with each check_* replaced by a stub returning the given card."""
         from services.service_sa.sa.engine import SAEngine
@@ -287,6 +294,7 @@ class TestDecideDisplays:
         daemon.check_disk_health = MagicMock(return_value=check_disk_health)
         daemon.check_backup_health = MagicMock(return_value=check_backup_health)
         daemon.check_device_health = MagicMock(return_value=check_device_health)
+        daemon.check_recommendation = MagicMock(return_value=check_recommendation)
         return daemon
 
     def test_all_ten_checks_produce_cards_in_priority_order(self):
@@ -361,6 +369,7 @@ class TestDecideDisplays:
             check_disk_health=self.DISK_HEALTH_CARD,
             check_backup_health=self.BACKUP_HEALTH_CARD,
             check_device_health=self.DEVICE_HEALTH_CARD,
+            check_recommendation=[self.RECOMMENDATION_CARD],
         )
 
         result = daemon.decide_displays()
@@ -476,6 +485,7 @@ class TestDecideDisplays:
             check_disk_health=self.DISK_HEALTH_CARD,
             check_backup_health=self.BACKUP_HEALTH_CARD,
             check_device_health=self.DEVICE_HEALTH_CARD,
+            check_recommendation=[self.RECOMMENDATION_CARD],
         )
 
         result = daemon.decide_displays()
@@ -488,7 +498,7 @@ class TestDecideDisplays:
         # rule fired exactly once, so all twenty-four cards come back -- nothing dropped.
         from services.service_sa.sa.engine import SAEngine
 
-        assert len(result) == 27 == SAEngine.MAX_DISPLAYS == len(SAEngine.DISPLAY_RULES)
+        assert len(result) == 28 == SAEngine.MAX_DISPLAYS == len(SAEngine.DISPLAY_RULES)
 
         # No two cards silently collide on priority value.
         # (music and now_playing intentionally share mode "music" at different
@@ -500,6 +510,7 @@ class TestDecideDisplays:
             "event",
             "system_health",
             "empty_house_still_on",
+            "recommendation",
             "travel",
             "rhythm_break_anomaly",
             "device_health",

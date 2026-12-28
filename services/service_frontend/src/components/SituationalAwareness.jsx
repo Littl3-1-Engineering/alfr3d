@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import {
   Clock, Thermometer, Mail, Calendar, Music, Smile, PhoneCall, CloudRain, Car, X, ThumbsDown,
-  Focus, Repeat, DoorOpen, Lightbulb, Users, Activity, Gauge, PartyPopper, Moon, ServerCrash, HardDrive,
+  Focus, Repeat, DoorOpen, Lightbulb, Users, Activity, Gauge, PartyPopper, Moon, ServerCrash, HardDrive, Sparkles,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { formatTimeWithTimezone } from '../utils/timeUtils';
@@ -70,12 +70,45 @@ const reportCardInteraction = (card, action, extra = {}) => {
   }).catch(() => {});
 };
 
+// Sends what an accepted recommendation asks for, as this user's own commands. Resolves to true only
+// when every one went through; sending them again is harmless, so a failed accept can be retried.
+const performActions = async (actions) => {
+  const sent = await Promise.all(
+    actions.map(async ({ device_id: deviceId, command }) => {
+      try {
+        const response = await apiFetch(`${API_BASE_URL}/api/iot/devices/${deviceId}/control`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command }),
+        });
+        return response.ok;
+      } catch {
+        return false;
+      }
+    })
+  );
+  return sent.every(Boolean);
+};
+
+// A recommendation can be accepted only if this client knows how to do everything it asks for.
+const canAccept = (card) => {
+  const actions = card.data?.actions;
+  return (
+    card.mode === 'recommendation' &&
+    Array.isArray(actions) &&
+    actions.length > 0 &&
+    actions.every((action) => action.kind === 'device_control')
+  );
+};
+
 const SituationalAwareness = ({ timezone = null }) => {
   const reducedMotion = useReducedMotion();
   const [saData, setSaData] = useState([]);
   // The card whose "Not useful" reasons menu is open (its cardKey), if any.
   const [feedbackMenuKey, setFeedbackMenuKey] = useState(null);
   const [dismissedKeys, setDismissedKeys] = useState(() => new Set());
+  // Accepts in progress or failed: cardKey -> 'sending' | 'failed'.
+  const [acceptState, setAcceptState] = useState({});
   // key -> { id, card, visibleMs, since }: the displays in progress (see the impression note above).
   const impressions = useRef(new Map());
 
@@ -125,12 +158,21 @@ const SituationalAwareness = ({ timezone = null }) => {
   }, []);
 
   useEffect(() => {
+    // A local dismiss only bridges the moment until the backend drops the card. Once it has,
+    // forget it, or a dashboard left open would never show that card again.
+    const receive = (data) => {
+      const cards = data || [];
+      const sent = new Set(cards.map(cardKey));
+      setSaData(cards);
+      setDismissedKeys((prev) => new Set([...prev].filter((key) => sent.has(key))));
+    };
+
     const fetchSA = async () => {
       try {
         const response = await fetch(`${API_BASE_URL}/api/situational-awareness`);
         if (response.ok) {
           const data = await response.json();
-          setSaData(data || []);
+          receive(data);
         }
       } catch (error) {
         console.error('Failed to fetch SA:', error);
@@ -139,9 +181,7 @@ const SituationalAwareness = ({ timezone = null }) => {
 
     fetchSA();
 
-    socket.on('situational_awareness', (data) => {
-      setSaData(data || []);
-    });
+    socket.on('situational_awareness', receive);
 
     return () => {
       socket.off('situational_awareness');
@@ -208,6 +248,16 @@ const SituationalAwareness = ({ timezone = null }) => {
 
   const handleDismiss = (card) => handleFeedback(card, 'dismissed');
 
+  // Accepting does what the card offers, then reports the yes that raises its confidence. A failed
+  // command reports nothing and keeps the card, so it can be tried again.
+  const handleAccept = async (card) => {
+    const key = cardKey(card);
+    setAcceptState((prev) => ({ ...prev, [key]: 'sending' }));
+    const done = await performActions(card.data.actions);
+    setAcceptState((prev) => ({ ...prev, [key]: done ? undefined : 'failed' }));
+    if (done) handleFeedback(card, 'tapped', card.data.accept_detail);
+  };
+
   const visibleCards = saData.filter((card) => !dismissedKeys.has(cardKey(card)));
 
   const getIcon = (mode) => {
@@ -252,6 +302,8 @@ const SituationalAwareness = ({ timezone = null }) => {
       case 'disk_health': return <HardDrive className="text-fui-magenta" />;
       // Daily DB backup overdue -- same family as disk_health.
       case 'backup_health': return <HardDrive className="text-fui-magenta" />;
+      // Something the household is probably about to do, for one tap -- actionable, magenta.
+      case 'recommendation': return <Sparkles className="text-fui-magenta" />;
       default: return <Thermometer className="text-error" />;
     }
   };
@@ -290,16 +342,37 @@ const SituationalAwareness = ({ timezone = null }) => {
                   ♪ {card.track_title}{card.track_artist ? ` — ${card.track_artist}` : ''}
                 </p>
               )}
+              {canAccept(card) && (
+                <div className="mt-1 flex items-center space-x-3 text-xs font-mono">
+                  <button
+                    type="button"
+                    disabled={acceptState[cardKey(card)] === 'sending'}
+                    onClick={() => handleAccept(card)}
+                    className="px-3 py-1 border border-fui-accent text-fui-accent hover:bg-fui-accent/10 disabled:opacity-50 transition-colors duration-200"
+                  >
+                    {card.data.accept_label}
+                  </button>
+                  <span className="text-fui-text/60" title={(card.data.because || []).join('\n')}>
+                    {Math.round(card.data.confidence * 100)}% sure
+                  </span>
+                  {acceptState[cardKey(card)] === 'failed' && (
+                    <span role="alert" className="text-error">Didn&apos;t work. Try again.</span>
+                  )}
+                </div>
+              )}
               <p className="text-xs text-fui-text/60 font-mono">PRIO: {card.priority || 4}</p>
             </div>
             {!card.urgent && (
               <div className="flex items-center space-x-1 flex-shrink-0">
-                <HudRing
-                  shape="compass"
-                  size={22}
-                  label="Got it"
-                  onClick={() => handleFeedback(card, 'acked')}
-                />
+                {/* A recommendation is answered with accept or dismiss; "got it" would be neither. */}
+                {card.mode !== 'recommendation' && (
+                  <HudRing
+                    shape="compass"
+                    size={22}
+                    label="Got it"
+                    onClick={() => handleFeedback(card, 'acked')}
+                  />
+                )}
                 <button
                   type="button"
                   aria-label="Not useful"
