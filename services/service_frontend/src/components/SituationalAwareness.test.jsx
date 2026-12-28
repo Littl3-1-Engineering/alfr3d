@@ -461,4 +461,27 @@ describe('SituationalAwareness', () => {
       })
     })
   })
+
+  describe('who may answer', () => {
+    const weather = { rule_id: 'weather', mode: 'weather', content: 'Rain at five', priority: 4 }
+
+    afterEach(() => localStorage.removeItem('alfr3d.sharedScreen'))
+
+    it('a card this viewer may not answer has no buttons and reports nothing', async () => {
+      await renderWithData([{ ...weather, can_answer: false }])
+      expect(screen.queryByLabelText('Dismiss card')).toBeNull()
+      expect(globalThis.fetch.mock.calls.some(([url]) => url.includes('card-interaction'))).toBe(false)
+    })
+
+    it('a shared screen has no buttons, whoever is signed in', async () => {
+      localStorage.setItem('alfr3d.sharedScreen', 'true')
+      await renderWithData([{ ...weather, can_answer: true }])
+      expect(screen.queryByLabelText('Dismiss card')).toBeNull()
+    })
+
+    it('keeps the buttons for someone who may answer, and with a backend that says nothing', async () => {
+      await renderWithData([{ ...weather, can_answer: true }, { ...weather, rule_id: 'mood', mode: 'mood', content: 'x' }])
+      expect(screen.getAllByLabelText('Dismiss card')).toHaveLength(2)
+    })
+  })
 })

@@ -8,10 +8,12 @@ an invalid token, 403 if authenticated but the role lacks the grant for that res
 
 from dataclasses import dataclass
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from auth import jwt_utils, permissions
+from auth.read_gate import SCREEN_HEADER, shared_screen_header
+from common import card_audience
 
 # auto_error=False: a missing Authorization header must fall through to
 # get_current_user_optional() returning None (anonymous), not an automatic 403 from
@@ -34,6 +36,16 @@ def get_current_user_optional(
     if payload is None:
         return None
     return CurrentUser(id=int(payload["sub"]), type=payload["type"])
+
+
+def get_viewer(
+    user: CurrentUser = Depends(get_current_user_optional),
+    screen: str = Header(default=None, alias=SCREEN_HEADER),
+):
+    """Whose view of the house a read is for (common/card_audience.py)."""
+    if user is None:
+        return card_audience.SHARED_SCREEN
+    return card_audience.viewer_for(user.id, user.type, shared_screen_header(screen))
 
 
 def require_auth(user: CurrentUser = Depends(get_current_user_optional)):
