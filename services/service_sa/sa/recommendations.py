@@ -13,8 +13,8 @@ any other habit: a new predictor adds an entry to `OUTLOOKS`, a new kind of acti
   days behind it, at most `MAX_HISTORY_WEIGHT`, so a thinly evidenced habit moves faster.
 - accepting adds 1 to `accepted`; dismissing adds 1 to `dismissed`; "not useful" adds 2.
 - answers fade (half after `HALF_LIFE_DAYS`), so a habit that was turned down can come back.
-- answers together weigh at most half of `W`, so however long the record of accepts, new dismissals
-  still count, and they can always hide a card (a perfect p of 1.0 falls to 0.67).
+- answers together weigh at most half of `W`, the newest first, so a long record of accepts cannot
+  drown new dismissals, and dismissals can always hide a card (a perfect p of 1.0 falls to 0.67).
 - `p` must clear the bar by itself too. Accepts protect a habit from a few dismissals; they do not
   open new half hours, or a run of accepts at 23:30 would bring the card forward to 23:00, when
   people are not ready (it did, in the replay).
@@ -165,8 +165,7 @@ def run_fit(lake_dir, conn):
 
 @dataclass(frozen=True)
 class Answers:
-    accepted: float = 0.0  # faded weights, not counts
-    dismissed: float = 0.0
+    votes: tuple = ()  # faded weights, newest first; negative for a dismissal
     times_accepted: int = 0
     times_dismissed: int = 0
     last_at: object = None  # naive UTC
@@ -211,15 +210,11 @@ def tally(rows, now):
                 settled[habit].append([at, vote])
     out = {}
     for habit, last_at in last.items():
-        yes = no = 0.0
-        for at, vote in settled[habit]:
-            weight = abs(vote) * 0.5 ** ((now - at) / timedelta(days=HALF_LIFE_DAYS))
-            if vote > 0:
-                yes += weight
-            else:
-                no += weight
-        votes = [v for _, v in settled[habit]]
-        out[habit] = Answers(yes, no, sum(v > 0 for v in votes), sum(v < 0 for v in votes), last_at)
+        votes = tuple(
+            vote * 0.5 ** ((now - at) / timedelta(days=HALF_LIFE_DAYS))
+            for at, vote in reversed(settled[habit])
+        )
+        out[habit] = Answers(votes, sum(v > 0 for v in votes), sum(v < 0 for v in votes), last_at)
     return out
 
 
@@ -228,10 +223,15 @@ def confidence(p, n, answers=Answers()):
     weight = min(n, MAX_HISTORY_WEIGHT)
     if weight <= 0:
         return 0.0
-    yes, no = answers.accepted, answers.dismissed
-    limit = weight * MAX_ANSWER_SHARE
-    if yes + no > limit:
-        yes, no = yes * limit / (yes + no), no * limit / (yes + no)
+    room = weight * MAX_ANSWER_SHARE
+    yes = no = 0.0
+    for vote in answers.votes:
+        size = min(abs(vote), room)
+        room -= size
+        if vote > 0:
+            yes += size
+        else:
+            no += size
     return (p * weight + yes) / (weight + yes + no)
 
 
