@@ -432,7 +432,7 @@ if __name__ == "__main__":
         messages = consumer.poll(timeout_ms=1000)
         for topic_partition, msgs in messages.items():
             for message in msgs:
-                msg = message.value.decode("ascii")
+                msg = message.value.decode("utf-8")
                 print(f"Received Kafka message: {msg}")
                 if msg == "alfr3d-env.exit":
                     logger.info("Received exit request. Stopping service.")
