@@ -134,9 +134,14 @@
    "household_unusual_day",
    6.5,
    "check_household_unusual_day"
+  ],
+  [
+   "recommendation",
+   2.45,
+   "check_recommendation"
   ]
  ],
- "max_displays": 27,
+ "max_displays": 28,
  "methods": {
   "_any_device_in_dnd": {
    "sha": "sha256:87bb3437e01442cf",
@@ -278,6 +283,10 @@
    "sha": "sha256:c4ec0b951b2c4032",
    "signature": "(self, frame)"
   },
+  "check_recommendation": {
+   "sha": "sha256:c61409a039e5dccb",
+   "signature": "(self, frame)"
+  },
   "check_rhythm_break_anomaly": {
    "sha": "sha256:4ac21ed80858b60f",
    "signature": "(self, frame)"
@@ -311,7 +320,7 @@
    "signature": "(self, frame)"
   },
   "decide_displays": {
-   "sha": "sha256:fbe1c8a125b44b66",
+   "sha": "sha256:151ac0b41c005473",
    "signature": "(self)"
   },
   "publish_sa": {
@@ -319,14 +328,5 @@
    "signature": "(self, data)"
   }
  },
- "module_functions": {
-  "_cross_surface_continuity_subject_key": {
-   "sha": "sha256:bd9fa2b956e23cbb",
-   "signature": "(card)"
-  },
-  "_span_text": {
-   "sha": "sha256:a8ae05771c18901a",
-   "signature": "(minutes)"
-  }
- }
+ "module_functions": {}
 }

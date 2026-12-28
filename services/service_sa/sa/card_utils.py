@@ -31,4 +31,6 @@ CARD_SUBJECT_KEY_EXTRACTORS = {
     # Continuous-stay guest decay: dismissing one overstaying guest's advisory must not
     # suppress a different guest's.
     "guest_overstay_advisory": lambda card: card.get("entity_name") or "",
+    # The action and the devices it covers, so an answer is credited to each habit.
+    "recommendation": lambda card: card["data"]["subject_key"],
 }
