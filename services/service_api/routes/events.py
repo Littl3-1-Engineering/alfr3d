@@ -3,7 +3,7 @@
 import asyncio
 from typing import Optional
 
-import orjson
+from common import jsonutil  # noqa: E402
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
@@ -28,7 +28,7 @@ def _sse_message(event):
     event_id = event.get("id")
     if event_id:
         lines.append(f"id: {str(event_id).replace(chr(10), ' ')}")
-    lines.append(f"data: {orjson.dumps(event).decode('utf-8')}")
+    lines.append(f"data: {jsonutil.dumps(event).decode('utf-8')}")
     return "\n".join(lines) + "\n\n"
 
 

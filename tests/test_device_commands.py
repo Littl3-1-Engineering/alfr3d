@@ -9,7 +9,7 @@ break device control. The DB write itself is stubbed by conftest's autouse
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import orjson
+from common import jsonutil
 
 from common import device_commands, esphome_utils, ha_utils, st_utils
 
@@ -40,11 +40,11 @@ def test_record_device_command_writes_full_row(_no_device_command_db_writes):
     assert args[_SOURCE] == "homeassistant"
     assert args[_COMMAND] == "turn_on"
     assert args[_REQUESTED] == "set_brightness"
-    assert orjson.loads(args[_PARAMS]) == {"brightness_pct": 30}
+    assert jsonutil.loads(args[_PARAMS]) == {"brightness_pct": 30}
     assert args[_SUCCESS] is True
     assert args[_ORIGIN] == "user"
     assert args[_USER_ID] == 1
-    assert orjson.loads(args[_CONTEXT]) == {"endpoint": "device_control", "device_id": 7}
+    assert jsonutil.loads(args[_CONTEXT]) == {"endpoint": "device_control", "device_id": 7}
 
 
 def test_record_device_command_resolves_device_by_source_column(_no_device_command_db_writes):
@@ -116,7 +116,7 @@ def test_ha_control_device_records_success_and_attribution(_no_device_command_db
     args = _no_device_command_db_writes[0][1]
     assert args[_ENTITY_REF] == "media_player.tv"
     assert args[_COMMAND] == "volume_set"
-    assert orjson.loads(args[_PARAMS]) == {"volume_level": 0.4}
+    assert jsonutil.loads(args[_PARAMS]) == {"volume_level": 0.4}
     assert args[_ORIGIN] == "user"
     assert args[_USER_ID] == 2
 
@@ -144,7 +144,7 @@ def test_st_control_device_records_capability_dot_command(_no_device_command_db_
 
     args = _no_device_command_db_writes[0][1]
     assert args[_COMMAND] == "switchLevel.setLevel"
-    assert orjson.loads(args[_PARAMS]) == [40]
+    assert jsonutil.loads(args[_PARAMS]) == [40]
 
 
 def test_esphome_control_records_host_key_entity_ref(_no_device_command_db_writes):

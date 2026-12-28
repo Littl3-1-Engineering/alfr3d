@@ -6,7 +6,7 @@ import re
 import sys
 from datetime import date, datetime
 from unittest.mock import patch, MagicMock
-import orjson
+from common import jsonutil
 import pytest
 import pymysql
 from fastapi.testclient import TestClient
@@ -168,7 +168,7 @@ def _environment_row(latitude, longitude):
 @patch("dependencies.db_connection")
 def test_fetch_environment_returns_floats_for_coordinates(mock_db_connection):
     """`environment.latitude/longitude` are decimal(20,10), so MySQL returns decimal.Decimal --
-    which orjson cannot serialize, silently killing the `api:environment` Redis write. The cast
+    which jsonutil cannot serialize, silently killing the `api:environment` Redis write. The cast
     happens here rather than only in `redis_set`'s encoder so a cache hit and a cache miss agree
     on the type; the wire format is unchanged either way."""
     import dependencies as deps
@@ -186,7 +186,7 @@ def test_fetch_environment_returns_floats_for_coordinates(mock_db_connection):
     assert env["longitude"] == -79.3832
     assert isinstance(env["latitude"], float)
     assert isinstance(env["longitude"], float)
-    orjson.dumps(env)  # the whole payload is now cacheable
+    jsonutil.dumps(env)  # the whole payload is now cacheable
 
 
 @patch("dependencies.db_connection")
@@ -278,7 +278,7 @@ def test_sse_message_format_includes_id_and_json_data():
     msg = _sse_message({"id": "speak_1", "type": "audio", "text": "hi"})
     assert msg.startswith("id: speak_1\ndata: ")
     assert msg.endswith("\n\n")
-    assert orjson.loads(msg.split("data: ", 1)[1]) == {
+    assert jsonutil.loads(msg.split("data: ", 1)[1]) == {
         "id": "speak_1",
         "type": "audio",
         "text": "hi",
@@ -1551,7 +1551,7 @@ def _snapshot_cursor(mock_db_connection, stored_value=None):
 
 def _stored_blob(mock_cursor):
     """The JSON written to the launcher_device_context config row."""
-    import orjson
+    from common import jsonutil
 
     for call in mock_cursor.execute.call_args_list:
         sql = call.args[0]
@@ -1561,7 +1561,7 @@ def _stored_blob(mock_cursor):
         if not params or "SELECT" in sql:
             continue
         if "launcher_device_context" in params:
-            return orjson.loads(params[0])
+            return jsonutil.loads(params[0])
     raise AssertionError("no device-context write found")
 
 
@@ -1651,9 +1651,9 @@ def test_device_snapshot_keeps_speech_relay_facet(mock_db_connection, api_client
 def test_device_snapshot_preserves_other_devices(mock_db_connection, api_client):
     """Two Decks must not overwrite each other -- the disagreement between them is exactly
     what the household roll-up needs to see."""
-    import orjson
+    from common import jsonutil
 
-    existing = orjson.dumps(
+    existing = jsonutil.dumps(
         {
             "schema_version": 1,
             "devices": {

@@ -16,7 +16,7 @@ import time  # noqa: F401  (re-exported: tests patch engine.time)
 import os
 import sys
 from datetime import datetime, timezone
-import orjson
+from common import jsonutil  # noqa: E402
 
 # Third party imports
 import pymysql
@@ -470,7 +470,7 @@ class SAEngine(
             cursor = db.cursor()
             cursor.execute("SELECT value FROM config WHERE name = %s", (key,))
             row = cursor.fetchone()
-            return orjson.loads(row[0]) if row and row[0] else {}
+            return jsonutil.loads(row[0]) if row and row[0] else {}
         except Exception as e:
             logger.error(f"Config JSON read error ({key}): {e}")
             return {}
@@ -482,5 +482,5 @@ class SAEngine(
         """Publish array of SA cards to Kafka topic."""
         p = get_producer()
         if p:
-            p.send("situational-awareness", orjson.dumps(data))
+            p.send("situational-awareness", jsonutil.dumps(data))
             logger.info("Published situational awareness: " + str(data))
