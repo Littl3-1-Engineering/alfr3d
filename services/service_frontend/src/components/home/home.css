@@ -181,13 +181,38 @@
 
 .home-house__foot { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-top: 28px; color: var(--soft); font-size: 16px; }
 
+/* --- A tablet held upright, or a narrow window -------------------------------------------------- */
+
+@media (min-width: 600px) and (max-width: 899.98px) {
+  .home:not(.home--shared) { display: flex; flex-direction: column; min-height: calc(100svh - 72px); }
+
+  .home:not(.home--shared) .home-main {
+    --dial: clamp(240px, min(68vw, 46svh), 580px);
+    flex: 1 0 auto;
+    min-height: 0;
+    padding: calc(var(--dial) * 0.86) 40px 40px;
+  }
+
+  .home:not(.home--shared) .day-dial { --dial: inherit; top: -40px; right: -5vw; left: auto; transform: none; }
+  .home:not(.home--shared) .home-say { max-width: none; }
+  .home:not(.home--shared) .home-title { font-size: clamp(48px, 8.4vw, 72px); }
+  .home:not(.home--shared) .home-title--long { font-size: clamp(38px, 6vw, 52px); }
+  .home:not(.home--shared) .home-detail { font-size: 20px; }
+  .home:not(.home--shared) .home-do { margin-top: 24px; }
+  .home:not(.home--shared) .home-rows { max-width: none; margin-top: 36px; }
+
+  .home-house { padding: 32px 40px; }
+  .home-lines { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
+}
+
 /* --- A computer ------------------------------------------------------------------------------- */
 
 @media (min-width: 900px) {
   .home:not(.home--shared) { display: flex; min-height: calc(100svh - 72px); }
 
   .home:not(.home--shared) .home-main {
-    --dial: clamp(340px, calc(52vw - 190px), 560px);
+    /* The height counts too, so that the answer stays on a short laptop screen. */
+    --dial: clamp(280px, min(52vw - 190px, 62svh), 560px);
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -207,6 +232,14 @@
 
   .home-house { flex: 0 0 390px; display: flex; flex-direction: column; padding: 40px clamp(20px, 3vw, 40px); }
   .home-house__foot { margin-top: auto; }
+}
+
+/* A phone on its side: the words beside the dial, not under it. */
+@media (min-width: 600px) and (max-height: 480px) {
+  .home:not(.home--shared) .home-main { --dial: 260px; justify-content: flex-start; padding-top: 40px; }
+  .home:not(.home--shared) .home-say { max-width: calc(100% - 210px); }
+  .home:not(.home--shared) .home-title { font-size: 40px; }
+  .home:not(.home--shared) .home-title--long { font-size: 32px; }
 }
 
 /* --- A shared screen: read from across the room, nothing to press ------------------------------ */
@@ -252,4 +285,26 @@
   .home-kanji--vertical { position: absolute; top: 24vh; right: 52px; margin: 0; }
   .home-kanji--vertical [lang] { font-size: 46px; letter-spacing: 8px; writing-mode: vertical-rl; }
   .home-settings { position: absolute; right: 56px; bottom: 12px; margin: 0; }
+}
+
+/* The same screen hung upright: the dial above, the words below. */
+@media (min-width: 600px) and (max-width: 899.98px) {
+  .home--shared .home-main {
+    --dial: min(100vw, 54svh);
+    display: flex;
+    flex-direction: column;
+    padding: calc(var(--dial) * 0.86 + 24px) 48px 32px;
+  }
+
+  .home--shared .day-dial,
+  .home--shared.home--calm .day-dial { --dial: inherit; top: calc(var(--dial) * -0.14); left: 50%; right: auto; transform: translateX(-50%); }
+  .home--shared .home-strip { font-size: 20px; }
+  .home--shared .home-say { margin: auto 0; max-width: none; }
+  .home--shared .home-title { font-size: clamp(48px, 9vw, 80px); }
+  .home--shared .home-title--long { font-size: clamp(38px, 6.4vw, 56px); }
+  .home--shared .home-detail { font-size: 22px; }
+  .home--shared .home-rows { max-width: none; }
+  .home--shared .home-row { font-size: 24px; }
+  .home--shared .home-row__detail { font-size: 19px; }
+  .home--shared .home-music { font-size: 22px; }
 }
