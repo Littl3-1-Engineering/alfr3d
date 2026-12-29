@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Clock3, House, LayoutGrid, Server, User } from 'lucide-react';
+import { Blocks, House, LayoutGrid, Orbit, User } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
@@ -8,18 +8,15 @@ import './AppNav.css';
 
 const PLACES = [
   { name: 'Home', to: '/', Icon: House },
-  { name: 'House', to: '/domain', Icon: LayoutGrid },
-  { name: 'Routines', to: '/matrix?tab=routines', Icon: Clock3 },
-  { name: 'System', to: '/matrix?tab=system', Icon: Server },
+  { name: 'Nexus', to: '/nexus', Icon: Orbit },
+  { name: 'Domain', to: '/domain', Icon: LayoutGrid },
+  { name: 'Matrix', to: '/matrix', Icon: Blocks },
 ];
 
-/** Which of the four places an address belongs to. Every settings tab but Routines is the system's. */
-const placeOf = ({ pathname, search }) => {
-  if (pathname === '/domain') return 'House';
-  if (pathname === '/matrix') {
-    return ['routines', null].includes(new URLSearchParams(search).get('tab')) ? 'Routines' : 'System';
-  }
-  return ['/profile', '/nexus'].includes(pathname) ? null : 'Home';
+/** Which of the four places an address belongs to. An unknown one opens the home page. */
+const placeOf = ({ pathname }) => {
+  if (pathname === '/profile') return null;
+  return PLACES.find(({ to }) => to === pathname)?.name ?? 'Home';
 };
 
 const Places = ({ withIcons = false }) => {

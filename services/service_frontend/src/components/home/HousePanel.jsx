@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Pause } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { API_BASE_URL } from '../../config';
 import { apiFetch } from '../../utils/apiClient';
@@ -83,41 +82,7 @@ const HouseLine = ({ line, canControl }) => {
 
 HouseLine.propTypes = { line: PropTypes.object.isRequired, canControl: PropTypes.bool.isRequired };
 
-const MusicLine = ({ music, canControl }) => {
-  const [failed, setFailed] = useState(false);
-  // Spotify's own word comes a little later, and takes this line away.
-  const [paused, setPaused] = useState(false);
-  const { track, deviceName } = music;
-  const where = [track.artists?.join(', '), deviceName && `on ${deviceName}`].filter(Boolean).join(', ');
-  return (
-    <div className="home-line">
-      <span className="home-line__text">
-        <span className="home-line__name">{track.name}</span>
-        {failed
-          ? <span role="alert" className="home-alert">That did not work. Try again.</span>
-          : <span className="home-line__state">{paused ? 'Paused' : where}</span>}
-      </span>
-      {canControl && !paused && (
-        <button
-          type="button"
-          aria-label="Pause the music"
-          className="home-btn home-btn--icon"
-          onClick={async () => {
-            const done = await post('/api/music/spotify/pause');
-            setPaused(done);
-            setFailed(!done);
-          }}
-        >
-          <Pause aria-hidden="true" size={18} />
-        </button>
-      )}
-    </div>
-  );
-};
-
-MusicLine.propTypes = { music: PropTypes.object.isRequired, canControl: PropTypes.bool.isRequired };
-
-const HousePanel = ({ people, devices, favoriteIds, music, containers, canControl }) => {
+const HousePanel = ({ people, devices, favoriteIds, containers, canControl }) => {
   const { lines, hidden } = houseLines(devices, favoriteIds);
   return (
     <aside aria-labelledby="home-house" className="home-house">
@@ -128,9 +93,8 @@ const HousePanel = ({ people, devices, favoriteIds, music, containers, canContro
           {lines.map((line) => <HouseLine key={line.key} line={line} canControl={canControl} />)}
         </ul>
       )}
-      {music.isPlaying && <MusicLine key={music.track.id} music={music} canControl={canControl} />}
       <p className="home-house__foot">
-        {hidden > 0 && <Link to="/domain?tab=devices">{`See ${hidden} more in House`}</Link>}
+        {hidden > 0 && <Link to="/domain?tab=devices">{`See ${hidden} more in Domain`}</Link>}
         <span>
           {systemSentence(containers)} <Link to="/matrix?tab=system">See the system</Link>
         </span>
@@ -143,7 +107,6 @@ HousePanel.propTypes = {
   people: PropTypes.array.isRequired,
   devices: PropTypes.array,
   favoriteIds: PropTypes.array,
-  music: PropTypes.object.isRequired,
   containers: PropTypes.array,
   canControl: PropTypes.bool.isRequired,
 };
