@@ -2,8 +2,9 @@
 
 Read from /proc and /sys, which inside a container still describe the whole host for everything
 here except the network. A container has its own network namespace, so the host's interface
-counters come from a one-file read-only bind mount (docker-compose.yml: /proc/1/net/dev ->
-/host/net_dev). Without that mount the network reading is reported as missing, never as the
+counters come from a read-only bind mount (docker-compose.yml: /proc/1/net -> /host/net). Mount
+the folder, not net/dev alone: Linux 6.8.0-163 refuses the single file, and then the container
+can't start. Without the mount the network reading is reported as missing, never as the
 container's own traffic.
 
 Pending updates, reboot state and backups can't be seen from in here at all: they arrive in the
@@ -22,7 +23,7 @@ from collections import deque
 
 PROC = os.environ.get("HOST_PROC", "/proc")
 SYS = os.environ.get("HOST_SYS", "/sys")
-NET_DEV = os.environ.get("HOST_NET_DEV", "/host/net_dev")
+NET_DEV = os.environ.get("HOST_NET_DEV", "/host/net/dev")
 SNAPSHOT = os.environ.get("HOST_USAGE_FILE", "/project/host_usage/host_usage.tsv")
 # The repo checkout and the container's own root (Docker's data folder) are both on host
 # filesystems. Usually it is the same one, and then it is reported once.

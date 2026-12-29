@@ -142,7 +142,7 @@ const HOST_VIEWS = {
         <Facts rows={[['Disk busy', formatPercent(map.host.disk_busy)]]} />
         {map.host.net_rx === null ? (
           <p className="hm-hint">
-            Network traffic can&rsquo;t be read. It needs the /host/net_dev mount in docker-compose.yml.
+            Network traffic can&rsquo;t be read. It needs the /host/net mount in docker-compose.yml.
           </p>
         ) : (
           <>
