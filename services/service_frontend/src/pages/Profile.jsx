@@ -19,7 +19,7 @@ const Profile = () => {
   const loadProfile = useCallback(() => {
     if (!user) return;
     setLoading(true);
-    fetch(`${API_BASE_URL}/api/users`)
+    apiFetch(`${API_BASE_URL}/api/users`)
       .then((res) => res.json())
       .then((users) => {
         const mine = (users || []).find((u) => String(u.id) === String(user.id));

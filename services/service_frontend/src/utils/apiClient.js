@@ -1,7 +1,7 @@
 /**
  * Drop-in replacement for `fetch()` that injects the bearer access token and, on a 401,
- * transparently refreshes it once and retries. Every write call site in the app should import
- * `apiFetch` in place of the global `fetch` -- same signature (full URL string + fetch options),
+ * transparently refreshes it once and retries. Every backend call in the app, reads included,
+ * should use `apiFetch` in place of the global `fetch` -- same signature (full URL string + fetch options),
  * so the migration is a pure rename.
  */
 import * as authStore from './authStore';

@@ -319,7 +319,7 @@ const Music = () => {
 
   const fetchAuth = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/music/spotify/auth`);
+      const res = await apiFetch(`${API_BASE_URL}/api/music/spotify/auth`);
       if (res.ok) setAuth(await res.json());
     } catch {
       setError('Failed to check Spotify auth');
@@ -329,11 +329,11 @@ const Music = () => {
   const fetchAll = useCallback(async () => {
     try {
       const [stateRes, devicesRes, queueRes, playlistsRes, speakersRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/music/spotify/status`),
-        fetch(`${API_BASE_URL}/api/music/spotify/devices`),
-        fetch(`${API_BASE_URL}/api/music/spotify/queue`),
-        fetch(`${API_BASE_URL}/api/music/spotify/playlists`),
-        fetch(`${API_BASE_URL}/api/music/speakers`),
+        apiFetch(`${API_BASE_URL}/api/music/spotify/status`),
+        apiFetch(`${API_BASE_URL}/api/music/spotify/devices`),
+        apiFetch(`${API_BASE_URL}/api/music/spotify/queue`),
+        apiFetch(`${API_BASE_URL}/api/music/spotify/playlists`),
+        apiFetch(`${API_BASE_URL}/api/music/speakers`),
       ]);
       if (stateRes.ok) setState(await stateRes.json());
       if (devicesRes.ok) setDevices((await devicesRes.json()).devices || []);
@@ -350,7 +350,7 @@ const Music = () => {
 
   const fetchRecommendations = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/music/recommend?limit=10`);
+      const res = await apiFetch(`${API_BASE_URL}/api/music/recommend?limit=10`);
       if (res.ok) setRecommendations((await res.json()).recommendations || []);
     } catch {
       // non-fatal: recommendations can lag behind
@@ -412,7 +412,7 @@ const Music = () => {
     if (!query.trim()) return;
     setSearching(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/music/spotify/search?q=${encodeURIComponent(query)}`);
+      const res = await apiFetch(`${API_BASE_URL}/api/music/spotify/search?q=${encodeURIComponent(query)}`);
       if (res.ok) setResults((await res.json()).tracks || []);
     } catch {
       setError('Search failed');

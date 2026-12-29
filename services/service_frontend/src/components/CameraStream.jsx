@@ -3,6 +3,7 @@ import { Camera, RefreshCw, AlertTriangle, Image } from 'lucide-react';
 import Hls from 'hls.js';
 import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
+import { getAccessToken } from '../utils/authStore';
 import HudLoading from './HudLoading';
 
 const STREAM_BASE = `${API_BASE_URL}/api/stream`;
@@ -20,7 +21,7 @@ const CameraStream = () => {
   const hlsRef = useRef(null);
 
   useEffect(() => {
-    fetch(`${STREAM_BASE}/cameras`)
+    apiFetch(`${STREAM_BASE}/cameras`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => {
         setCameras(list);
@@ -65,7 +66,14 @@ const CameraStream = () => {
       if (!video) return;
       destroyHls();
       if (Hls.isSupported()) {
-        const hls = new Hls({ liveDurationInfinity: true });
+        const hls = new Hls({
+          liveDurationInfinity: true,
+          // Read per request, so segments keep loading after the token is refreshed.
+          xhrSetup: (xhr) => {
+            const token = getAccessToken();
+            if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+          },
+        });
         hlsRef.current = hls;
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           setStatus('connected');
@@ -128,7 +136,7 @@ const CameraStream = () => {
   const captureSnapshot = async () => {
     if (!selectedCameraId) return;
     try {
-      const res = await fetch(snapshotUrl(selectedCameraId));
+      const res = await apiFetch(snapshotUrl(selectedCameraId));
       if (!res.ok) return;
       const blob = await res.blob();
       setSnapshot(URL.createObjectURL(blob));
