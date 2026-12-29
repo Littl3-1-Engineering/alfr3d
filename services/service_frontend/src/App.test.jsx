@@ -39,7 +39,7 @@ describe('App', () => {
     expect(screen.getByText('Sign In Required')).toBeInTheDocument()
   })
 
-  it('gates Nexus behind sign-in, unless the backend allows open reads', async () => {
+  it('gates Home behind sign-in, unless the backend allows open reads', async () => {
     renderApp()
     expect(screen.getByText('Sign In Required')).toBeInTheDocument()
     cleanup()
@@ -54,10 +54,9 @@ describe('App', () => {
     vi.unstubAllGlobals()
   })
 
-  it('hides the Domain/Matrix nav links when unauthenticated', () => {
+  it('shows no menu to somebody who is not signed in', () => {
     renderApp()
-    expect(screen.getByRole('link', { name: 'Nexus' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Domain' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Matrix' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
   })
 })

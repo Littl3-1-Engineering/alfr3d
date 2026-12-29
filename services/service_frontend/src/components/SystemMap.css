@@ -35,7 +35,7 @@
 .hm-rail { order: -1; padding-bottom: 20px; }
 /* Narrow: details open as a sheet along the bottom, so the map stays where it was. */
 .hm-rail-open {
-  order: 1; position: sticky; bottom: 0; z-index: 5; max-height: 60vh; overflow-y: auto; margin: 12px -8px 0; padding: 14px;
+  order: 1; position: sticky; bottom: var(--app-bottom-nav, 0px); z-index: 5; max-height: 60vh; overflow-y: auto; margin: 12px -8px 0; padding: 14px;
   background: var(--theme-background-secondary); border-top: 2px solid var(--theme-primary);
 }
 @container (min-width: 900px) {
@@ -45,7 +45,7 @@
     max-height: none; margin: 0; padding: 0 0 0 20px; overflow: visible;
     background: none; border: 0; border-left: 1px solid var(--theme-tactical-border);
   }
-  .hm-rail-body { position: sticky; top: 72px; max-height: calc(100vh - 88px); padding: 4px 6px 4px 4px; overflow-y: auto; }
+  .hm-rail-body { position: sticky; top: 84px; max-height: calc(100vh - 100px); padding: 4px 6px 4px 4px; overflow-y: auto; }
 }
 
 /* --- Nodes --- */
