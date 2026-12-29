@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import Profile from './Profile'
 import { ThemeProvider } from '../utils/ThemeContext'
 import { AuthProvider } from '../utils/AuthContext'
@@ -46,7 +47,7 @@ describe('Profile', () => {
     render(
       <ThemeProvider>
         <AuthProvider>
-          <Profile />
+          <MemoryRouter><Profile /></MemoryRouter>
         </AuthProvider>
       </ThemeProvider>,
     )
@@ -68,7 +69,7 @@ describe('Profile', () => {
     render(
       <ThemeProvider>
         <AuthProvider>
-          <Profile />
+          <MemoryRouter><Profile /></MemoryRouter>
         </AuthProvider>
       </ThemeProvider>,
     )
