@@ -170,6 +170,9 @@ services:
       - .:/project:ro
       - db_backups:/backups
       - update_status_data:/status:ro
+      # The host's network counters, one read-only file: /proc inside the container shows the
+      # host's CPU, memory and disks but only the container's own network (host_metrics.py).
+      - /proc/1/net/dev:/host/net_dev:ro
     privileged: true
     env_file: .env
     environment:

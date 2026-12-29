@@ -49,6 +49,8 @@
 .app-bottom-nav :focus-visible { outline: 3px solid var(--theme-text-primary); outline-offset: 2px; }
 
 @media (max-width: 767px) {
+  /* For anything else that sticks to the bottom of the screen. */
+  :root:has(.app-bottom-nav) { --app-bottom-nav: 72px; }
   .app-nav { height: 64px; }
   .app-nav__name { font-size: 20px; }
   .app-nav__places { display: none; }

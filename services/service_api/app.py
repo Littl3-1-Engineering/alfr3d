@@ -51,6 +51,7 @@ from routes.system import (  # noqa: E402
     router as system_router,
     broadcast_update_status,
 )
+from routes.system_health import router as system_health_router, sample_host  # noqa: E402
 from routes.music import router as music_router  # noqa: E402
 from routes.context import router as context_router  # noqa: E402
 from routes.tls import router as tls_router  # noqa: E402
@@ -297,6 +298,7 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(consume_events())
     asyncio.create_task(consume_sa())
     asyncio.create_task(collect_container_metrics())
+    asyncio.create_task(sample_host())
     asyncio.create_task(broadcast_users())
     asyncio.create_task(broadcast_devices())
     asyncio.create_task(broadcast_iot_devices())
@@ -336,6 +338,7 @@ app.include_router(iot_router)
 app.include_router(stream_router)
 app.include_router(health_router)
 app.include_router(system_router)
+app.include_router(system_health_router)
 app.include_router(music_router)
 app.include_router(context_router)
 app.include_router(tls_router)

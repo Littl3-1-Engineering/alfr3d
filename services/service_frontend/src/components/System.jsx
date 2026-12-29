@@ -6,6 +6,7 @@ import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
 import { useAuth } from '../utils/useAuth';
 import { useUpdateCheck } from '../utils/useUpdateCheck';
+import SystemMap from './SystemMap';
 import socket from '../utils/socket';
 import { containerStatus } from '../utils/containerStatus';
 
@@ -245,9 +246,9 @@ const System = () => {
   }, []);
 
   useEffect(() => {
-    if (logEndRef.current) {
-      logEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
+    // Scroll the log box only: scrollIntoView would drag the whole page down to it.
+    const box = logEndRef.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [logs]);
 
   const getTagColor = (tag) => {
@@ -285,7 +286,7 @@ const System = () => {
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-primary mb-6 drop-shadow-lg">System Monitor</h2>
+      <SystemMap />
 
       <div className="space-y-4 mb-8">
         <Section icon={Network} title="Network">
