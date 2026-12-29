@@ -71,7 +71,7 @@ class Target:
 
 
 _PEOPLE = "u AS (SELECT DISTINCT user_id, user_type FROM s_presence_intervals)"
-_RESIDENT = "u.user_type IN ('owner', 'resident')"
+_RESIDENT = "u.user_type IN ('owner', 'technoking', 'resident')"
 
 GUESTS_HOME = f"""
     WITH {_PEOPLE}
