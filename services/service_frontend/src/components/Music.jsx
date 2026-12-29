@@ -2,61 +2,16 @@ import { motion } from 'framer-motion';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import PropTypes from 'prop-types';
 import {
-  Play, Pause, SkipBack, SkipForward, Volume2, Search, ListMusic,
+  Play, Volume2, Search, ListMusic,
   RefreshCw, ExternalLink, Settings, Disc3, PlusCircle, AlertTriangle,
   Cast, Save, Trash2,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
 import { useAuth } from '../utils/useAuth';
-import AudioVisualizer from './AudioVisualizer';
-
-const Section = ({ icon: Icon, title, children, defaultOpen = true, right }) => {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="glass rounded-2xl overflow-hidden mb-6">
-      <div className="w-full flex items-center justify-between px-5 py-4">
-        <span className="flex items-center gap-3 text-text-primary font-medium">
-          <Icon className="w-5 h-5 text-fui-accent" />
-          {title}
-        </span>
-        <div className="flex items-center gap-2">
-          {right}
-          <button onClick={() => setOpen(!open)} className="p-1 text-fui-text/60 hover:text-fui-accent">
-            <ChevronIcon open={open} />
-          </button>
-        </div>
-      </div>
-      {open && <div className="px-5 pb-5">{children}</div>}
-    </div>
-  );
-};
-
-Section.propTypes = {
-  icon: PropTypes.elementType.isRequired,
-  title: PropTypes.string.isRequired,
-  children: PropTypes.node,
-  defaultOpen: PropTypes.bool,
-  right: PropTypes.node,
-};
-
-const ChevronIcon = ({ open }) => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`transition-transform ${open ? 'rotate-90' : ''}`}>
-    <path d="m9 18 6-6-6-6" />
-  </svg>
-);
-
-ChevronIcon.propTypes = {
-  open: PropTypes.bool.isRequired,
-};
-
-const formatMs = (ms) => {
-  if (!ms && ms !== 0) return '0:00';
-  const total = Math.floor(ms / 1000);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
-};
+import NowPlayingPane from './NowPlayingPane';
+import Section from './MusicSection';
+import { formatMs } from '../utils/formatMs';
 
 const SpotifySetup = ({ onSaved }) => {
   const { isAuthenticated } = useAuth();
@@ -401,12 +356,7 @@ const Music = () => {
     }
   };
 
-  const handleSeek = (e) => {
-    const item = state?.item;
-    if (!item?.duration_ms) return;
-    const pos = Number(e.target.value);
-    control('seek', 'POST', { position_ms: pos, device_id: state?.device?.id });
-  };
+  const handleSeek = (positionMs) => control('seek', 'POST', { position_ms: positionMs, device_id: state?.device?.id });
 
   const handleSearch = async () => {
     if (!query.trim()) return;
@@ -577,82 +527,14 @@ const Music = () => {
         {/* Now Playing */}
         <div className="lg:col-span-2">
           <Section icon={Disc3} title="Now Playing">
-            <div className="flex flex-col sm:flex-row gap-6">
-              <div className="w-48 h-48 shrink-0 rounded-lg overflow-hidden bg-white/5 flex items-center justify-center border border-white/10">
-                {item?.album_art ? (
-                  <img src={item.album_art} alt={item.album} className="w-full h-full object-cover" />
-                ) : (
-                  <Disc3 className="w-16 h-16 text-fui-text/40" />
-                )}
-              </div>
-              <div className="flex-1 flex flex-col justify-between">
-                <div>
-                  {item ? (
-                    <>
-                      <h3 className="text-xl font-semibold text-text-primary">{item.name}</h3>
-                      <p className="text-text-secondary">{item.artists?.join(', ')}</p>
-                      <p className="text-text-tertiary text-sm">{item.album}</p>
-                    </>
-                  ) : (
-                    <p className="text-text-tertiary">Nothing playing — pick a track or playlist below.</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <input
-                    type="range"
-                    min="0"
-                    max={item?.duration_ms || 0}
-                    value={state?.progress_ms || 0}
-                    onChange={handleSeek}
-                    disabled={!item || !isAuthenticated}
-                    className="w-full accent-fui-accent disabled:opacity-40"
-                  />
-                  <div className="flex justify-between text-xs text-text-tertiary font-mono">
-                    <span>{formatMs(state?.progress_ms)}</span>
-                    <span>{formatMs(item?.duration_ms)}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-center gap-4 pt-2">
-                  <motion.button
-                    whileHover={{ scale: 1.1 }}
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => control('previous')}
-                    disabled={!item || !isAuthenticated}
-                    className="p-3 rounded-full border border-white/20 text-text-primary hover:text-fui-accent hover:border-fui-accent disabled:opacity-40"
-                    title="Previous"
-                  >
-                    <SkipBack className="w-5 h-5" />
-                  </motion.button>
-                  <motion.button
-                    whileHover={{ scale: 1.1 }}
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => control(isPlaying ? 'pause' : 'play')}
-                    disabled={!activeDevice || !isAuthenticated}
-                    className="p-4 rounded-full bg-primary/20 border border-primary text-primary hover:bg-primary/30 disabled:opacity-40"
-                    title={isPlaying ? 'Pause' : 'Play'}
-                  >
-                    {isPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6" />}
-                  </motion.button>
-                  <motion.button
-                    whileHover={{ scale: 1.1 }}
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => control('next')}
-                    disabled={!item || !isAuthenticated}
-                    className="p-3 rounded-full border border-white/20 text-text-primary hover:text-fui-accent hover:border-fui-accent disabled:opacity-40"
-                    title="Next"
-                  >
-                    <SkipForward className="w-5 h-5" />
-                  </motion.button>
-                </div>
-              </div>
-            </div>
-
-            <AudioVisualizer
-              trackId={item?.id}
+            <NowPlayingPane
+              item={item}
               isPlaying={isPlaying}
               progressMs={state?.progress_ms || 0}
+              canControl={isAuthenticated}
+              hasDevice={Boolean(activeDevice)}
+              onControl={control}
+              onSeek={handleSeek}
             />
           </Section>
 
