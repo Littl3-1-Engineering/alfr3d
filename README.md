@@ -6,7 +6,7 @@ A self-hosted home automation platform that behaves like a butler, not a control
 [![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg)](LICENSE)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Littl3-1-Engineering/alfr3d)
 
-Current release: **v0.5.0 "Learning Curve"** (see [RELEASE_NOTES.md](RELEASE_NOTES.md)).
+Current release: **v0.6.0 "House Rules"** (see [RELEASE_NOTES.md](RELEASE_NOTES.md)).
 
 ![ALFR3D Nexus dashboard](Nexus.png)
 
