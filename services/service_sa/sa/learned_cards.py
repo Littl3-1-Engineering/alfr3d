@@ -15,6 +15,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import pymysql
+from common.card_audience import RESIDENTS
 from sa import inference_store, layer2, recommendations, silver
 from sa.card_utils import _span_text
 from sa.health_cards import SYSTEM_HEALTH_FAILURES_BEFORE_ALERT, SYSTEM_HEALTH_STATE
@@ -199,6 +200,8 @@ class LearnedCards:
             "entity_name": name,
             "data": {"surprise_bits": inference.surprise, "confidence": inference.confidence},
         }
+        if inference.evidence.get("personal", True):
+            card["audience"] = RESIDENTS  # it says something about whoever carries the device
         if inference.signal == device_rhythm.SIGNAL_DURATION:
             over_by = round(inference.observed["minutes_on"] - inference.expected["p95_minutes"])
             typical = round(inference.expected["p95_minutes"])
@@ -680,10 +683,12 @@ class LearnedCards:
             return 0.0
         return dwell_by_category_ms.get("media", 0) / total
 
-    def _fresh_attention_deviation(self, frame, series):
+    def _fresh_attention_deviation(self, frame, series, snapshot):
         """The scalar learner's freshest HIGH deviation for an attention series (e.g.
         "attention:switch_count"), or None: nothing fresh, not high, below MIN_CARD_CONFIDENCE, or
-        the read failed. Shared by check_attention_focus() and check_wind_down_signal().
+        the read failed. Only one scored from the same person's phone as `snapshot` counts, so
+        nobody is told about somebody else's evening. Shared by check_attention_focus() and
+        check_wind_down_signal().
         """
         now_utc = frame.now.replace(tzinfo=None)
         db = None
@@ -707,6 +712,7 @@ class LearnedCards:
             and (i.evidence or {}).get("series") == series
             and i.observed.get("direction") == "high"
             and i.confidence >= presence_learner.MIN_CARD_CONFIDENCE
+            and i.evidence.get("user_id") == snapshot.get("user_id")
         ]
         return max(found, key=lambda i: i.surprise) if found else None
 
@@ -730,7 +736,7 @@ class LearnedCards:
         snapshot = launcher and launcher.attention_snapshot
         if not snapshot or frame.now is None:
             return None
-        inference = self._fresh_attention_deviation(frame, "attention:switch_count")
+        inference = self._fresh_attention_deviation(frame, "attention:switch_count", snapshot)
         if inference is None:
             return None
         media_fraction = self._media_dwell_fraction(snapshot.get("dwell_by_category_ms") or {})
@@ -742,6 +748,7 @@ class LearnedCards:
             "mode": "attention_focus",
             "content": f"Deep in it — {switch_count} window switches recently",
             "priority": 3.6,
+            "audience_user_id": snapshot.get("user_id"),
             "switch_count": switch_count,
             "data": {
                 "typical_switch_count": usual,
@@ -782,7 +789,7 @@ class LearnedCards:
         media_fraction = self._media_dwell_fraction(snapshot.get("dwell_by_category_ms") or {})
         if media_fraction < WIND_DOWN_MIN_MEDIA_DWELL_FRACTION:
             return None
-        inference = self._fresh_attention_deviation(frame, "attention:unlock_count")
+        inference = self._fresh_attention_deviation(frame, "attention:unlock_count", snapshot)
         if inference is None:
             return None
         unlock_count = snapshot.get("unlock_count", 0)
@@ -791,6 +798,7 @@ class LearnedCards:
             "mode": "wind_down_signal",
             "content": f"Lots of screen time tonight ({unlock_count} unlocks) — wind down?",
             "priority": 5.8,
+            "audience_user_id": snapshot.get("user_id"),
             "unlock_count": unlock_count,
             "data": {
                 "typical_unlock_count": usual,

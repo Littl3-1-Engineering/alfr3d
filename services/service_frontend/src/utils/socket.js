@@ -1,5 +1,6 @@
 import { WS_BASE_URL } from '../config';
 import * as authStore from './authStore';
+import { isSharedScreen } from './sharedScreen';
 
 // A browser can't set headers on a WebSocket, so the token travels as a second subprotocol. The
 // backend (service_api/auth/read_gate.py) echoes back only this marker.
@@ -41,7 +42,7 @@ class SocketClient {
   connect() {
     this.wanted = true;
     clearTimeout(this.reconnectTimer);
-    const wsUrl = WS_BASE_URL.replace(/^http/, 'ws') + '/ws';
+    const wsUrl = WS_BASE_URL.replace(/^http/, 'ws') + '/ws' + (isSharedScreen() ? '?screen=shared' : '');
     logger.log('Connecting to WebSocket:', wsUrl);
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
       logger.log('WebSocket already connected');

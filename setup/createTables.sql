@@ -212,6 +212,7 @@ CREATE TABLE `calendar_events` (
 CREATE TABLE `integrations_tokens` (
   `id` INTEGER UNIQUE AUTO_INCREMENT, -- Primary key, unique identifier for token
   `integration_type` VARCHAR(64) NOT NULL, -- Type of integration (e.g., gmail, calendar)
+  `user_id` INTEGER NULL DEFAULT NULL, -- Whose account it is (user.id); NULL counts as the main owner's
   `access_token` TEXT NULL DEFAULT NULL, -- OAuth access token
   `refresh_token` TEXT NULL DEFAULT NULL, -- OAuth refresh token
   `expires_at` DATETIME NULL DEFAULT NULL, -- Token expiration time

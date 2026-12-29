@@ -42,10 +42,13 @@ def _recommend(profiles, devices, answers=None, now=NOW):
     return rec.recommend(profiles, devices, answers or {}, now, UTC)
 
 
-def _row(action, days_ago=0.0, key="switch_off:1", detail=None):
+OWNER, RESIDENT = (1, "owner"), (2, "resident")
+
+
+def _row(action, days_ago=0.0, key="switch_off:1", detail=None, by=OWNER):
     if action == "accept":
         action, detail = "tapped", rec.ACCEPT_DETAIL
-    return (key, action, detail, NOW - timedelta(days=days_ago))
+    return (key, action, detail, NOW - timedelta(days=days_ago), *by)
 
 
 def _score(rows, p=0.9, n=25):
@@ -141,6 +144,51 @@ class TestRecommend:
     def test_an_answer_lasts_the_night(self, action):
         answers = rec.tally([_row(action, 0.1)], NOW)
         assert _recommend([_profile(p=1.0)], {"switch.a": _device()}, answers) == []
+
+    def test_a_residents_no_hides_it_for_them_and_leaves_the_owner_the_question(self):
+        answers = rec.tally([_row("dismissed", 0.1, by=RESIDENT)], NOW)
+        # 0.81 would fall below the bar if the no counted already
+        (card,) = rec.cards(_recommend([_profile(p=0.81)], {"switch.a": _device()}, answers))
+        assert card["hidden_for"] == [2]
+
+    @pytest.mark.parametrize("action", ["accept", "dismissed"])
+    def test_the_owner_settles_it_whatever_a_resident_said(self, action):
+        for minutes in (0.05, 0.15):  # before or after the resident
+            rows = [_row("dismissed", 0.1, by=RESIDENT), _row(action, minutes)]
+            answers = rec.tally(rows, NOW)
+            assert _recommend([_profile(p=1.0)], {"switch.a": _device()}, answers) == []
+            got = answers[("switch_off", 1)]
+            assert (got.times_accepted, got.times_dismissed) == (
+                (1, 0) if action == "accept" else (0, 1)
+            )
+
+    def test_a_residents_yes_settles_it_because_it_has_been_done(self):
+        answers = rec.tally([_row("accept", 0.1, by=RESIDENT)], NOW)
+        assert _recommend([_profile(p=1.0)], {"switch.a": _device()}, answers) == []
+
+    def test_a_residents_no_counts_once_the_night_is_over(self):
+        rows = [_row("dismissed", d, by=RESIDENT) for d in (1, 2)]
+        got = rec.tally(rows, NOW)[("switch_off", 1)]
+        assert (got.times_dismissed, got.hidden_for) == (2, frozenset())
+
+    def test_an_answer_from_before_people_were_recorded_counts_as_the_owners(self):
+        assert rec.tally([_row("dismissed", 0.1, by=(None, None))], NOW)[
+            ("switch_off", 1)
+        ].settled_at
+
+    def test_what_a_resident_said_no_to_is_asked_apart_from_the_rest(self):
+        answers = rec.tally([_row("dismissed", 0.1, by=RESIDENT)], NOW)
+        cards = rec.cards(
+            _recommend(
+                [_profile("switch.a"), _profile("switch.b")],
+                {"switch.a": _device(1, "Lamp A"), "switch.b": _device(2, "Lamp B")},
+                answers,
+            )
+        )
+        assert {c["content"]: c["hidden_for"] for c in cards} == {
+            "Turn off Lamp A?": [2],
+            "Turn off Lamp B?": [],
+        }
 
     def test_dismissals_on_past_evenings_take_the_card_away(self):
         devices = {"switch.a": _device()}
