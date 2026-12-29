@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
 import { LogOut, User, Save } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
@@ -182,9 +181,6 @@ const Profile = () => {
           </label>
 
           <div className="mt-6 pt-4 border-t border-primary/30 flex flex-wrap items-center justify-between gap-4 text-sm">
-            <Link to="/nexus" className="text-primary hover:text-primary-hover underline">
-              Open the classic dashboard
-            </Link>
             <button
               type="button"
               onClick={logout}

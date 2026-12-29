@@ -9,8 +9,8 @@ const show = (ui, at = '/') =>
 
 describe('AppNav', () => {
   it.each([
-    ['/', 'Home'], ['/domain?tab=devices', 'House'], ['/matrix', 'Routines'],
-    ['/matrix?tab=routines', 'Routines'], ['/matrix?tab=system', 'System'], ['/matrix?tab=music', 'System'],
+    ['/', 'Home'], ['/nexus', 'Nexus'], ['/domain?tab=devices', 'Domain'],
+    ['/matrix', 'Matrix'], ['/matrix?tab=system', 'Matrix'],
   ])('marks where %s belongs', (at, name) => {
     show(<BottomNav />, at)
     const here = screen.getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')
