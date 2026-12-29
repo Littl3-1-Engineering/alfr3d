@@ -80,7 +80,8 @@ function AppContent() {
   };
 
   return (
-    <div className="min-h-screen relative overflow-hidden">
+    // clip, not hidden: hidden makes this a scroll container, which stops position: sticky inside it.
+    <div className="min-h-screen relative overflow-clip">
       <div className="fixed top-0 left-0 right-0 z-20">
         <nav className="bg-card/80 backdrop-blur-sm border-b border-primary/20">
           <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
