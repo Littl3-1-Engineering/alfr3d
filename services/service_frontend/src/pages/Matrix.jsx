@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import { useState, lazy, Suspense } from 'react';
+import { lazy, Suspense } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import HudLoading from '../components/HudLoading';
 import HudRing from '../components/HudRing';
 import TacticalPanel from '../components/TacticalPanel';
@@ -48,7 +49,6 @@ const LoadingFallback = () => (
 );
 
 const Matrix = () => {
-  const [activeTab, setActiveTab] = useState('routines');
   const { themeColors } = useTheme();
 
   const tabs = [
@@ -59,6 +59,12 @@ const Matrix = () => {
     { id: 'music', label: 'Music', component: Music },
     { id: 'system', label: 'System', component: System },
   ];
+
+  // The tab is in the address, so the menu can open one and a reload stays on it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wanted = searchParams.get('tab');
+  const activeTab = tabs.some((tab) => tab.id === wanted) ? wanted : 'routines';
+  const setActiveTab = (tab) => setSearchParams({ tab }, { replace: true });
 
   const ActiveComponent = tabs.find(tab => tab.id === activeTab)?.component;
 
