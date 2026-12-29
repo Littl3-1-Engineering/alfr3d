@@ -4,6 +4,7 @@ import { Disc3, Pause } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import socket from '../utils/socket';
 import TacticalPanelVariant1 from './TacticalPanelVariant1';
+import { apiFetch } from '../utils/apiClient';
 
 const formatMs = (ms) => {
   if (!ms || ms < 0) return '0:00';
@@ -24,7 +25,7 @@ const NowPlayingCard = () => {
   useEffect(() => {
     let cancelled = false;
 
-    fetch(`${API_BASE_URL}/api/music/spotify/status`)
+    apiFetch(`${API_BASE_URL}/api/music/spotify/status`)
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
       .then((state) => {
         if (cancelled || state?.error || eventReceivedRef.current) return;

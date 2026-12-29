@@ -169,7 +169,7 @@ const SituationalAwareness = ({ timezone = null }) => {
 
     const fetchSA = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/situational-awareness`);
+        const response = await apiFetch(`${API_BASE_URL}/api/situational-awareness`);
         if (response.ok) {
           const data = await response.json();
           receive(data);

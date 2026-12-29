@@ -76,7 +76,7 @@ const PersonnelRoster = ({ initialUserId }) => {
   const [deviceHistory, setDeviceHistory] = useState([]);
 
   useEffect(() => {
-    fetch(API_BASE_URL + '/api/users-with-devices')
+    apiFetch(API_BASE_URL + '/api/users-with-devices')
       .then(res => res.json())
       .then(data => {
         setUsers(data.users);
@@ -110,7 +110,7 @@ const PersonnelRoster = ({ initialUserId }) => {
     setModalDevice(device);
     setDeviceHistory([]);
     setShowDeviceModal(true);
-    fetch(API_BASE_URL + '/api/devices/' + device.id + '/history')
+    apiFetch(API_BASE_URL + '/api/devices/' + device.id + '/history')
       .then(res => res.json())
       .then(history => setDeviceHistory(history))
       .catch(err => console.error('Error fetching device history:', err));
@@ -137,7 +137,7 @@ const PersonnelRoster = ({ initialUserId }) => {
     })
       .then(res => {
         if (res.ok) {
-          return fetch(API_BASE_URL + '/api/users-with-devices');
+          return apiFetch(API_BASE_URL + '/api/users-with-devices');
         }
       })
       .then(res => res.json())
@@ -159,7 +159,7 @@ const PersonnelRoster = ({ initialUserId }) => {
     })
       .then(res => {
         if (res.ok) {
-          return fetch(API_BASE_URL + '/api/users-with-devices');
+          return apiFetch(API_BASE_URL + '/api/users-with-devices');
         }
       })
       .then(res => res.json())
@@ -178,7 +178,7 @@ const PersonnelRoster = ({ initialUserId }) => {
       apiFetch(API_BASE_URL + '/api/users/' + id, { method: 'DELETE' })
         .then(res => {
           if (res.ok) {
-            return fetch(API_BASE_URL + '/api/users-with-devices');
+            return apiFetch(API_BASE_URL + '/api/users-with-devices');
           }
         })
         .then(res => res.json())
@@ -214,7 +214,7 @@ const PersonnelRoster = ({ initialUserId }) => {
     })
       .then(res => {
         if (res.ok) {
-          return fetch(API_BASE_URL + '/api/users-with-devices');
+          return apiFetch(API_BASE_URL + '/api/users-with-devices');
         }
       })
       .then(res => res.json())
@@ -233,7 +233,7 @@ const PersonnelRoster = ({ initialUserId }) => {
       apiFetch(API_BASE_URL + '/api/devices/' + id, { method: 'DELETE' })
         .then(res => {
           if (res.ok) {
-            return fetch(API_BASE_URL + '/api/users-with-devices');
+            return apiFetch(API_BASE_URL + '/api/users-with-devices');
           }
         })
         .then(res => res.json())

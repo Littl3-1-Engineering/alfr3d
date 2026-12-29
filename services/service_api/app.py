@@ -30,6 +30,8 @@ from dependencies import (  # noqa: E402
     _fetch_users,
     _fetch_devices,
 )
+from auth.read_gate import ReadGateMiddleware, websocket_auth  # noqa: E402
+from auth.seed_check import warn_if_seeded_password  # noqa: E402
 from routes.users import router as users_router  # noqa: E402
 from routes.devices import router as devices_router  # noqa: E402
 from routes.kanji import router as kanji_router  # noqa: E402
@@ -283,6 +285,10 @@ async def lifespan(app: FastAPI):
         )
     except Exception as e:
         logger.error(f"stream_url backfill failed: {e}")
+    try:
+        await asyncio.get_event_loop().run_in_executor(None, warn_if_seeded_password, db_connection)
+    except Exception as e:
+        logger.error(f"seeded password check failed: {e}")
     asyncio.create_task(consume_events())
     asyncio.create_task(consume_sa())
     asyncio.create_task(collect_container_metrics())
@@ -297,6 +303,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ALFR3D API", lifespan=lifespan)
 
+# Added before CORS so CORS stays outermost: a 401 still carries its headers.
+app.add_middleware(ReadGateMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -330,7 +338,11 @@ app.include_router(tls_router)
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    await manager.connect(websocket)
+    allowed, subprotocol = websocket_auth(websocket)
+    if not allowed:
+        await websocket.close(code=1008)
+        return
+    await manager.connect(websocket, subprotocol)
     try:
         while True:
             _ = await websocket.receive_text()

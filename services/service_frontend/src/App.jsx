@@ -71,7 +71,11 @@ function AppContent() {
         return isAuthenticated
           ? <Profile />
           : <SignInRequired pageName="Profile" onSignIn={openSignIn} />;
-      default: return <Nexus />;
+      default:
+        // open_reads: this backend lets anyone on the network look without signing in.
+        return isAuthenticated || setupStatus?.open_reads
+          ? <Nexus />
+          : <SignInRequired pageName="Nexus" onSignIn={openSignIn} />;
     }
   };
 

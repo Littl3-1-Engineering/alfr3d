@@ -69,7 +69,7 @@ describe('useApi hooks', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
 
     expect(result.current.data).toEqual([{ id: 1, name: 'morning' }])
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/routines'))
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/routines'), expect.anything())
   })
 
   it('useRoutines surfaces API errors', async () => {
@@ -84,34 +84,34 @@ describe('useApi hooks', () => {
     mockFetch({ json: { personality: 'formal' } })
     const a = renderHook(() => usePersonality(), { wrapper })
     await waitFor(() => expect(a.result.current.isSuccess).toBe(true))
-    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/personality'))
+    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/personality'), expect.anything())
 
     mockFetch({ json: ['formal', 'casual'] })
     const b = renderHook(() => usePersonalityPresets(), { wrapper })
     await waitFor(() => expect(b.result.current.isSuccess).toBe(true))
-    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/personality/presets'))
+    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/personality/presets'), expect.anything())
 
     mockFetch({ json: { model: 'claude' } })
     const c = renderHook(() => useLlmConfig(), { wrapper })
     await waitFor(() => expect(c.result.current.isSuccess).toBe(true))
-    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/personality/llm-config'))
+    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/personality/llm-config'), expect.anything())
   })
 
   it('useQuips and useIntegrationStatus/useIotStatus query their endpoints', async () => {
     mockFetch({ json: ['a quip'] })
     const a = renderHook(() => useQuips(), { wrapper })
     await waitFor(() => expect(a.result.current.isSuccess).toBe(true))
-    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/quips'))
+    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/quips'), expect.anything())
 
     mockFetch({ json: {} })
     const b = renderHook(() => useIntegrationStatus(), { wrapper })
     await waitFor(() => expect(b.result.current.isSuccess).toBe(true))
-    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/integrations/status'))
+    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/integrations/status'), expect.anything())
 
     mockFetch({ json: {} })
     const c = renderHook(() => useIotStatus(), { wrapper })
     await waitFor(() => expect(c.result.current.isSuccess).toBe(true))
-    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/iot/status'))
+    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/iot/status'), expect.anything())
   })
 
   it('useCreateRoutine POSTs and invalidates the routines query', async () => {
