@@ -5,8 +5,32 @@ import { capitalize, degrees } from './homeCards';
 const SWITCHABLE = ['light', 'switch', 'fan'];
 const SHOWN = [...SWITCHABLE, 'lock', 'cover', 'climate', 'thermostat', 'media_player'];
 
-const stateOf = (device) => device.last_state?.state;
-const attributesOf = (device) => device.last_state?.attributes || {};
+const LOCK_STATES = { 1: 'locked', 2: 'unlocked', 3: 'jammed', 4: 'locking', 5: 'unlocking' };
+
+// ESPHome's own state object, kept as it came for everything but sensors (common/esphome_utils.py).
+// Home Assistant and SmartThings store a word there instead.
+const espState = (device) => {
+  const state = device.last_state?.state;
+  return state !== null && typeof state === 'object' ? state : null;
+};
+
+/** The device's state as a word ("on", "locked"), or undefined when there is none to be had. */
+const stateOf = (device) => {
+  const esp = espState(device);
+  if (esp && device.device_type === 'cover' && typeof esp.position === 'number') return esp.position > 0 ? 'open' : 'closed';
+  if (esp && device.device_type === 'climate') return esp.mode === 0 ? 'off' : undefined;
+  const value = esp ? esp.state : device.last_state?.state;
+  if (typeof value === 'boolean') return value ? 'on' : 'off';
+  if (esp && device.device_type === 'lock') return LOCK_STATES[value];
+  return ['string', 'number'].includes(typeof value) ? String(value) : undefined;
+};
+
+const attributesOf = (device) => {
+  const esp = espState(device);
+  return esp
+    ? { current_temperature: esp.current_temperature, temperature: esp.target_temperature }
+    : device.last_state?.attributes || {};
+};
 
 export const isOn = (device) => device.online && stateOf(device) === 'on';
 
