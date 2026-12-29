@@ -50,7 +50,10 @@ export const hourOfDay = (date, timezone) => {
 const dayKey = (date, timezone) =>
   withZone(timezone, (tz) => date.toLocaleDateString('en-CA', tz));
 
-export const capitalize = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : '');
+export const capitalize = (text) => {
+  const word = String(text || '');
+  return word.charAt(0).toUpperCase() + word.slice(1);
+};
 
 const sentence = (text) => {
   const trimmed = capitalize(String(text || '').trim());

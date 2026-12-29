@@ -31,6 +31,35 @@ describe('houseLines', () => {
     expect(lines[1]).toMatchObject({ text: 'Not reachable', on: false })
   })
 
+  it('reads ESPHome devices, whose state is an object rather than a word', () => {
+    // What common/esphome_utils.py stores for everything but sensors: aioesphomeapi's own state.
+    const esphome = (id, type, state) => device(id, type, state && { key: id, device_id: 0, ...state })
+    const { lines } = houseLines([
+      esphome(1, 'light', { state: true, brightness: 1 }),
+      esphome(2, 'switch', { state: false }),
+      esphome(3, 'lock', { state: 1 }),
+      esphome(4, 'cover', { position: 0 }),
+      esphome(5, 'cover', { position: 0.4 }),
+      esphome(6, 'climate', { mode: 3, current_temperature: 20.6, target_temperature: 22 }),
+      esphome(7, 'fan', null),
+    ], [], 10)
+    const text = Object.fromEntries(lines.map((line) => [line.key.split(':')[1], line.text]))
+    expect(text).toEqual({ 1: 'On', 2: 'Off', 3: 'Locked', 4: 'Closed', 5: 'Open', 6: '21°, set to 22°', 7: 'Unknown' })
+    expect(lines.find((line) => line.key === 'device:1').on).toBe(true)
+  })
+
+  it('names an ESPHome lock and counts its lights in a room', () => {
+    const { lines } = houseLines([
+      device(1, 'lock', { state: 2 }, { room: 'Hall' }), device(2, 'light', { state: true }, { room: 'Hall' }),
+    ])
+    expect(lines[0]).toMatchObject({ text: 'Unlocked, 1 light on', on: true })
+  })
+
+  it('never breaks the page over a state it does not know', () => {
+    const odd = [7, true, [], {}, { state: { deep: 1 } }, ''].map((state, i) => device(i, 'switch', state))
+    expect(() => houseLines([...odd, { ...device(9, 'switch'), last_state: null }], [], 20)).not.toThrow()
+  })
+
   it('copes with no devices', () => {
     expect(houseLines(undefined)).toEqual({ lines: [], hidden: 0 })
   })
