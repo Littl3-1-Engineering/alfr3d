@@ -71,11 +71,12 @@ Open `http://localhost` (nginx on port 80). On first run, create the `owner` acc
 
 `service-device` scans the LAN with `arp-scan`, so it runs with host networking. Optional leave-by routing needs a regional dataset first: run `setup/build_routing_extract.sh`, then `docker compose --profile routing up -d routing`.
 
-Integrations (Home Assistant, SmartThings, ESPHome, Spotify, Gmail, Calendar, OpenWeather) are configured from Matrix → Integrations. `setup/authorize_google.py` handles the Google OAuth setup.
+Integrations (Home Assistant, SmartThings, ESPHome, Spotify, Gmail, Calendar, OpenWeather) are configured from Matrix → Integrations. `setup/authorize_google.py` handles the Google OAuth setup; `--user USERNAME` says whose mail and calendar it is (the owner's by default).
 
 ## Authentication and secrets
 
 - **Auth.** Every write (`POST`/`PUT`/`DELETE`) needs a bearer token and a role with the right grant; every read needs a signed-in user of any role, including the `/ws` socket. The few public paths (sign-in, health, the CA certificate, speech audio) are listed in `services/service_api/auth/read_gate.py`, and `ALFR3D_OPEN_READS=true` turns the read check off for a trusted home network. Login returns a short-lived JWT plus a revocable, rotating refresh token, with rate limiting and no username enumeration.
+- **Cards per person.** With `ALFR3D_CARD_VIEWS=on` each signed-in person gets their own situational-awareness cards: mail, calendar and phone cards go only to the person they belong to, dismissing a card hides it only for whoever dismissed it, and guests see the everyday cards without buttons. Mark a kitchen tablet with "This is a shared screen" on its profile page and it shows the house's cards only. Without the setting every screen shows one shared list, and the `sa-awareness` log says what each person would have seen.
 - **Roles.** `owner` (assignable admin), `resident` (everyday household actions), `guest` (read-only), and `technoking` (a non-assignable backdoor role). The matrix is in `services/service_api/auth/permissions.py`.
 - **Published ports.** MySQL, Redis, Kafka, Zookeeper and the routing engine listen on `127.0.0.1` only. `INFRA_BIND_ADDRESS` changes that.
 - **Older installs.** Databases created before December 2026 contain a seeded admin account whose password hash is public. The API logs a `SECURITY` warning at startup until that password is changed.

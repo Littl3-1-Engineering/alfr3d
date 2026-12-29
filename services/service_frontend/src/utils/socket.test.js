@@ -172,4 +172,11 @@ describe('socket client', () => {
     expect(socket.isConnected).toBe(false)
     expect(socket.socket).toBeNull()
   })
+
+  it('a shared screen says so when it connects', () => {
+    localStorage.setItem('alfr3d.sharedScreen', 'true')
+    socket.connect()
+    localStorage.removeItem('alfr3d.sharedScreen')
+    expect(MockWebSocket.instances[0].url).toMatch(/\/ws\?screen=shared$/)
+  })
 })

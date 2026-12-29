@@ -14,6 +14,7 @@ import re
 from fastapi.responses import JSONResponse
 
 from auth import jwt_utils
+from common import card_audience
 
 # What has to work before anyone can sign in, or for a client that cannot send a token.
 PUBLIC_READS = (
@@ -37,6 +38,10 @@ _LEGACY_PROBE_PATH = "/api/devices"
 
 WS_BEARER_PROTOCOL = "alfr3d.bearer"
 
+# "shared" on a screen people pass by, such as a kitchen tablet: it gets the house's cards only,
+# and cannot answer them, whoever is signed in there.
+SCREEN_HEADER = "X-Alfr3d-Screen"
+
 
 def open_reads():
     return os.environ.get("ALFR3D_OPEN_READS", "").strip().lower() in ("1", "true", "yes")
@@ -55,8 +60,15 @@ def _is_public(path):
     return any(pattern.match(path) for pattern in PUBLIC_READS)
 
 
+def shared_screen_header(value):
+    """Whether a client asked to be treated as a shared screen (SCREEN_HEADER, or ?screen= on
+    /ws, where a browser can't set headers)."""
+    return (value or "").strip().lower() == "shared"
+
+
 def websocket_auth(websocket):
-    """(allowed, subprotocol) for an incoming /ws handshake.
+    """(allowed, subprotocol, viewer) for an incoming /ws handshake; `viewer` is whose cards the
+    socket gets (common/card_audience.py).
 
     A browser can't set headers on a WebSocket, so it offers the token as a second subprotocol:
     `new WebSocket(url, ["alfr3d.bearer", token])`. It isn't put in the URL because URLs end up in
@@ -64,13 +76,16 @@ def websocket_auth(websocket):
     """
     offered = websocket.scope.get("subprotocols") or []
     subprotocol = WS_BEARER_PROTOCOL if WS_BEARER_PROTOCOL in offered else None
-    if open_reads():
-        return True, subprotocol
     if subprotocol and len(offered) == 2:
         token = next(p for p in offered if p != WS_BEARER_PROTOCOL)
     else:
         token = _bearer(websocket.scope["headers"])
-    return bool(token and jwt_utils.decode_access_token(token)), subprotocol
+    payload = jwt_utils.decode_access_token(token) if token else None
+    viewer = card_audience.SHARED_SCREEN
+    if payload:
+        shared = shared_screen_header(websocket.query_params.get("screen"))
+        viewer = card_audience.viewer_for(int(payload["sub"]), payload["type"], shared)
+    return bool(payload) or open_reads(), subprotocol, viewer
 
 
 class ReadGateMiddleware:
