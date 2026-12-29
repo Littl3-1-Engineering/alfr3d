@@ -30,6 +30,7 @@ from dependencies import (  # noqa: E402
     _fetch_users,
     _fetch_devices,
 )
+import card_views  # noqa: E402
 from auth.read_gate import ReadGateMiddleware, websocket_auth  # noqa: E402
 from auth.seed_check import warn_if_seeded_password  # noqa: E402
 from routes.users import router as users_router  # noqa: E402
@@ -214,7 +215,8 @@ async def consume_events():
                     recent_events.append(data)
                 recent_events[:] = recent_events[-20:]
                 logger.info(f"Received events: {data}")
-                await manager.broadcast("events", recent_events)
+                events = list(recent_events)
+                await manager.broadcast_views("events", lambda v: card_views.events_for(events, v))
                 publish_events(events_to_send)
                 await _persist_household_events(events_to_send)
             except jsonutil.JSONDecodeError as e:
@@ -248,7 +250,10 @@ async def consume_sa():
                 else:
                     recent_sa.append(data)
                 logger.info(f"Received SA: {data}")
-                await manager.broadcast("situational_awareness", recent_sa)
+                cards = list(recent_sa)
+                await manager.broadcast_views(
+                    "situational_awareness", lambda v: card_views.cards_for(cards, v)
+                )
             except jsonutil.JSONDecodeError as e:
                 logger.error(f"Error processing SA message: {str(e)}")
             except Exception as e:
@@ -341,11 +346,11 @@ app.include_router(tls_router)
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    allowed, subprotocol = websocket_auth(websocket)
+    allowed, subprotocol, viewer = websocket_auth(websocket)
     if not allowed:
         await websocket.close(code=1008)
         return
-    await manager.connect(websocket, subprotocol)
+    await manager.connect(websocket, subprotocol, viewer)
     try:
         while True:
             _ = await websocket.receive_text()

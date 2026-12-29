@@ -4,6 +4,7 @@ import { User, Save } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
 import { useAuth } from '../utils/useAuth';
+import { isSharedScreen, setSharedScreen } from '../utils/sharedScreen';
 import HudLoading from '../components/HudLoading';
 
 const Profile = () => {
@@ -159,6 +160,25 @@ const Profile = () => {
               </button>
             </form>
           )}
+
+          <label className="mt-6 pt-4 border-t border-primary/30 flex items-start space-x-3 text-sm text-primary">
+            <input
+              type="checkbox"
+              defaultChecked={isSharedScreen()}
+              onChange={(e) => {
+                setSharedScreen(e.target.checked);
+                window.location.reload();
+              }}
+              className="mt-1"
+            />
+            <span>
+              This is a shared screen
+              <span className="block text-text-primary/60">
+                For a tablet everyone walks past. It shows the house&apos;s cards only, and nobody can
+                answer them here.
+              </span>
+            </span>
+          </label>
         </motion.div>
       </div>
     </motion.div>
