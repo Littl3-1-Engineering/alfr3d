@@ -80,11 +80,11 @@ function AppContent() {
       case '/domain':
         return isAuthenticated
           ? <Domain />
-          : <SignInRequired pageName="House" onSignIn={openSignIn} />;
+          : <SignInRequired pageName="Domain" onSignIn={openSignIn} />;
       case '/matrix':
         return isAuthenticated
           ? <Matrix />
-          : <SignInRequired pageName="This page" onSignIn={openSignIn} />;
+          : <SignInRequired pageName="Matrix" onSignIn={openSignIn} />;
       case '/profile':
         return isAuthenticated
           ? <Profile />
@@ -92,7 +92,7 @@ function AppContent() {
       case '/nexus':
         return canLook
           ? <Nexus />
-          : <SignInRequired pageName="The classic dashboard" onSignIn={openSignIn} />;
+          : <SignInRequired pageName="Nexus" onSignIn={openSignIn} />;
       default:
         // Keyed by person, so that nobody sees what was loaded for somebody else.
         return canLook || isCutOff
