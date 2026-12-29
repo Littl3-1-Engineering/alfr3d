@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Music2 } from 'lucide-react';
+import { Disc3 } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useAuth } from '../utils/useAuth';
 import { useUiPrefs } from '../utils/useUiPrefs';
@@ -17,6 +17,8 @@ import { canAnswer, cardKey, useSituationCards } from '../hooks/useSituationCard
 import DayDial from '../components/home/DayDial';
 import CardRow, { Undo } from '../components/home/CardRow';
 import { CardLink, Feedback, Offer } from '../components/home/CardActions';
+import MusicSection from '../components/MusicSection';
+import NowPlayingPane from '../components/NowPlayingPane';
 import HousePanel, { People } from '../components/home/HousePanel';
 import '../components/home/home.css';
 
@@ -112,11 +114,20 @@ const Home = ({ onSignIn }) => {
     detail = calmDetail({ events, now, timezone, weather: environment });
   }
   const calm = !lead && !offline;
-
-  const nowPlaying = music.isPlaying && [music.track.name, music.track.artists?.join(', ')].filter(Boolean).join(', ');
+  const playing = music.isOpen && !offline;
+  const pane = playing && (
+    <NowPlayingPane
+      item={music.track}
+      isPlaying={music.isPlaying}
+      progressMs={music.progress}
+      showControls={!shared && user.role !== 'guest'}
+      onControl={music.control}
+      onSeek={music.seek}
+    />
+  );
 
   return (
-    <div className={`home ${calm ? 'home--calm' : ''} ${shared ? 'home--shared' : ''}`}>
+    <div className={`home ${calm ? 'home--calm' : ''} ${shared ? 'home--shared' : ''} ${playing ? 'home--music' : ''}`}>
       <main className="home-main" aria-busy={status === 'loading'}>
         <DayDial
           hour={hourOfDay(now, timezone)}
@@ -204,12 +215,18 @@ const Home = ({ onSignIn }) => {
             {showAll ? 'Show fewer' : `Show ${more} more`}
           </button>
         )}
-        {shared && nowPlaying && (
-          <p className="home-music">
-            <Music2 aria-hidden="true" size={26} />
-            <span>{nowPlaying}</span>
-            {music.deviceName && <span className="home-soft">{`On ${music.deviceName}`}</span>}
-          </p>
+        {playing && (
+          <section aria-label="Music" className="home-music">
+            {shared ? pane : (
+              <MusicSection
+                icon={Disc3}
+                title={music.deviceName ? `Now Playing on ${music.deviceName}` : 'Now Playing'}
+              >
+                {pane}
+                {music.failed && <p role="alert" className="home-alert">That did not work. Try again.</p>}
+              </MusicSection>
+            )}
+          </section>
         )}
         {(calm || shared) && status !== 'loading' && <Kanji vertical={shared} />}
         {flagged && <Link to="/profile" className="home-settings">Screen settings</Link>}
@@ -219,7 +236,6 @@ const Home = ({ onSignIn }) => {
           people={people}
           devices={devices}
           favoriteIds={favoriteIds}
-          music={music}
           containers={containers}
           canControl={user.role !== 'guest'}
         />

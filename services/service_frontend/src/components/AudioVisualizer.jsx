@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import PropTypes from 'prop-types';
 import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
@@ -36,12 +37,16 @@ const AudioVisualizer = ({ trackId, isPlaying, progressMs }) => {
   const segmentsRef = useRef(null);
   const frameRef = useRef(null);
   const progressRef = useRef(0);
-  const lastPollRef = useRef(performance.now());
+  const lastPollRef = useRef(0);
   const playingRef = useRef(false);
+  const still = useReducedMotion();
 
-  progressRef.current = progressMs;
-  playingRef.current = isPlaying;
-  lastPollRef.current = performance.now();
+  // Only a new position restarts the clock: any other render would pull the bars back.
+  useEffect(() => {
+    progressRef.current = progressMs;
+    playingRef.current = isPlaying;
+    lastPollRef.current = performance.now();
+  }, [progressMs, isPlaying, trackId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,12 +106,12 @@ const AudioVisualizer = ({ trackId, isPlaying, progressMs }) => {
       } else {
         renderIdle(now);
       }
-      frameRef.current = requestAnimationFrame(loop);
+      if (!still) frameRef.current = requestAnimationFrame(loop);
     };
 
     frameRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frameRef.current);
-  }, []);
+  }, [still]);
 
   return (
     <div

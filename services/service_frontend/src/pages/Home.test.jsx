@@ -19,6 +19,7 @@ let cards
 let controlOk
 let calls
 let down
+let spotify
 
 const reports = () => calls.filter((call) => call.url.includes('card-interaction')).map((call) => call.body)
 const reported = (action) => reports().filter((body) => body.action === action).map((body) => body.rule_id)
@@ -34,6 +35,7 @@ const answers = {
   '/api/calendar/events': () => ({ events: [] }),
   '/api/containers': () => [],
   '/api/iot/favorites': () => [],
+  '/api/music/spotify/status': () => spotify,
 }
 
 const renderHome = async () => {
@@ -62,6 +64,7 @@ describe('Home', () => {
     calls = []
     controlOk = true
     down = false
+    spotify = { is_playing: false, item: null, device: null, progress_ms: 0 }
     vi.stubGlobal('fetch', vi.fn(async (input, options = {}) => {
       const url = String(input)
       if (options.method === 'POST') {
@@ -203,5 +206,62 @@ describe('Home', () => {
     auth.value = { user: { id: 3, role: 'guest' }, isAuthenticated: true }
     await renderHome()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  describe('while music plays', () => {
+    const song = { id: 't1', name: 'Song One', artists: ['Artist A'], album: 'Album One', album_art: 'http://img/a.jpg', duration_ms: 180000 }
+    const pressed = () => calls.filter((call) => call.url.includes('/spotify/')).map((call) => call.url.split('/spotify/')[1])
+
+    beforeEach(() => {
+      spotify = { is_playing: true, item: song, device: { id: 'd1', name: 'Kitchen speaker' }, progress_ms: 5000 }
+    })
+
+    it('shows the art, the waveform and the controls, and nothing once it stops elsewhere', async () => {
+      await renderHome()
+      expect(screen.getByRole('img', { name: 'Album One' })).toHaveAttribute('src', 'http://img/a.jpg')
+      expect(screen.getByRole('img', { name: 'Audio visualizer' })).toBeInTheDocument()
+      expect(screen.getByText('Now Playing on Kitchen speaker')).toBeInTheDocument()
+      await click('Next')
+      expect(pressed()).toEqual(['next'])
+      spotify = { is_playing: false, item: null, device: null, progress_ms: 0 }
+      await pass(3000)
+      expect(screen.queryByText('Song One')).not.toBeInTheDocument()
+    })
+
+    it('keeps the pane after a pause made here, so that it can be played again', async () => {
+      await renderHome()
+      spotify = { ...spotify, is_playing: false }
+      await click('Pause')
+      await pass(3000)
+      expect(screen.getByText('Song One')).toBeInTheDocument()
+      spotify = { ...spotify, is_playing: true }
+      await click('Play')
+      expect(pressed()).toEqual(['pause', 'play'])
+      expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    })
+
+    it('tells Spotify only where the position was let go', async () => {
+      await renderHome()
+      const position = screen.getByRole('slider', { name: 'Position in the track' })
+      fireEvent.change(position, { target: { value: '60000' } })
+      fireEvent.change(position, { target: { value: '90000' } })
+      await act(async () => { fireEvent.pointerUp(position); await vi.advanceTimersByTimeAsync(20) })
+      expect(pressed()).toEqual(['seek'])
+      expect(calls.at(-1).body).toEqual({ position_ms: 90000, device_id: 'd1' })
+    })
+
+    it('gives a guest and a shared screen the music without its controls', async () => {
+      auth.value = { user: { id: 3, role: 'guest' }, isAuthenticated: true }
+      const { unmount } = await renderHome()
+      expect(screen.getByText('Song One')).toBeInTheDocument()
+      expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument()
+      unmount()
+      auth.value = { user: { id: 1, role: 'owner' }, isAuthenticated: true }
+      localStorage.setItem('alfr3d.sharedScreen', 'true')
+      await renderHome()
+      expect(screen.getByText('Song One')).toBeInTheDocument()
+      expect(screen.queryAllByRole('button')).toEqual([])
+    })
   })
 })

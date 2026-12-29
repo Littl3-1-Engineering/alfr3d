@@ -7,7 +7,11 @@
   --needs: var(--theme-warning);
   --on-needs: color-mix(in srgb, var(--theme-warning) 10%, black);
   --dial: min(92vw, 420px);
-  background: var(--theme-background);
+  /* The grid of Nexus, Domain and Matrix. */
+  background:
+    linear-gradient(to right, var(--theme-tactical-grid) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(to bottom, var(--theme-tactical-grid) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--theme-background);
   color: var(--theme-text-primary);
   font-family: 'Exo 2', sans-serif;
   font-weight: 400;
@@ -144,6 +148,11 @@
 .home-kanji { display: flex; align-items: center; gap: 16px; margin: 34px 0 0; font-size: 15px; }
 .home-kanji [lang] { flex: none; color: var(--theme-primary); font-family: 'Yuji Boku', serif; font-size: 30px; line-height: 1.2; }
 
+/* --- Music, while it plays ---------------------------------------------------------------------- */
+
+.home-music { position: relative; max-width: 700px; margin-top: 28px; }
+.home-music > div { margin-bottom: 0; }
+
 /* --- The house -------------------------------------------------------------------------------- */
 
 .home-house { padding: 32px 20px 36px; background: var(--theme-background-secondary); }
@@ -234,6 +243,14 @@
   .home-house__foot { margin-top: auto; }
 }
 
+/* Music makes the page longer: a smaller dial, with the words beside it, keeps the player in sight. */
+@media (min-width: 1200px) {
+  .home--music:not(.home--shared) .home-main { --dial: clamp(240px, min(40vw - 140px, 48svh), 440px); padding-top: calc(var(--dial) * 0.3); }
+  .home--music:not(.home--shared) .home-say { max-width: calc(100% - var(--dial) + 9vw); }
+  .home--music:not(.home--shared) .home-rows { margin-top: 28px; }
+  .home--music:not(.home--shared) .home-kanji { display: none; }
+}
+
 /* A phone on its side: the words beside the dial, not under it. */
 @media (min-width: 600px) and (max-height: 480px) {
   .home:not(.home--shared) .home-main { --dial: 260px; justify-content: flex-start; padding-top: 40px; }
@@ -246,9 +263,14 @@
 
 .home--shared .home-main { min-height: 100svh; }
 .home-strip { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px 28px; margin-bottom: 28px; font-size: 18px; }
-.home-music { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; padding: 20px 0; border-top: 1px solid var(--line); font-size: 18px; }
-.home-music svg { color: var(--theme-primary); }
 .home-kanji--vertical { margin-top: 24px; }
+
+/* The player without anything to press, low enough that the page still fits the screen. */
+.home--shared .home-music { max-width: none; margin-top: 0; padding: 16px 0; border-top: 1px solid var(--line); }
+.home--shared .home-music > div:first-child { flex-direction: row; gap: 20px; }
+.home--shared .home-music > [role='img'] { height: 56px; margin: 12px 0 0; padding: 0; }
+.home--shared .now-playing__art { width: 96px; height: 96px; }
+.home--shared .now-playing__name { font-size: 22px; line-height: 1.2; }
 .home-settings { position: relative; display: inline-block; margin-top: 16px; font-size: 15px; }
 .home--shared a.home-settings:not(.home-btn) { color: var(--soft); }
 
@@ -280,8 +302,8 @@
 
   .home--shared .home-row { align-items: flex-start; border: 0; font-size: 26px; line-height: 1.3; text-wrap: balance; }
   .home--shared .home-row__detail { font-size: 20px; }
-  .home--shared .home-music { font-size: 22px; }
-
+  .home--shared .home-music { display: grid; grid-template-columns: 3fr 2fr; align-items: end; gap: 28px; }
+  .home--shared .home-music > [role='img'] { height: 96px; margin: 0; }
   .home-kanji--vertical { position: absolute; top: 24vh; right: 52px; margin: 0; }
   .home-kanji--vertical [lang] { font-size: 46px; letter-spacing: 8px; writing-mode: vertical-rl; }
   .home-settings { position: absolute; right: 56px; bottom: 12px; margin: 0; }
@@ -306,5 +328,4 @@
   .home--shared .home-rows { max-width: none; }
   .home--shared .home-row { font-size: 24px; }
   .home--shared .home-row__detail { font-size: 19px; }
-  .home--shared .home-music { font-size: 22px; }
 }
