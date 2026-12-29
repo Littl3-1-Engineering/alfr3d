@@ -36,6 +36,10 @@ services:
     # Kafka depends on Zookeeper for cluster coordination and metadata management
     depends_on:
       - zookeeper
+    # Waits for the previous broker's registration to expire, then starts Kafka as usual.
+    command: [ "bash", "/kafka_start.sh" ]
+    # The default 10 s is too short for a clean shutdown on a small machine.
+    stop_grace_period: 60s
     environment:
       - KAFKA_BROKER_ID=${KAFKA_BROKER_ID}
       - KAFKA_ZOOKEEPER_CONNECT=${KAFKA_ZOOKEEPER_CONNECT}
@@ -57,12 +61,15 @@ services:
     # __consumer_offsets partitions, and was on an anonymous volume until 2026-09-22.
     volumes:
       - kafka_data:/var/lib/kafka/data
-    # Healthcheck ensures Kafka is ready to accept connections
+      - ./setup/kafka_start.sh:/kafka_start.sh:ro
+    # Healthcheck ensures Kafka is ready to accept connections. The start period covers the wait in
+    # kafka_start.sh; a check that passes sooner counts at once.
     healthcheck:
       test: [ "CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list" ]
       interval: 10s
-      timeout: 5s
+      timeout: 15s
       retries: 5
+      start_period: 120s
 
   redis:
     image: redis:7-alpine
