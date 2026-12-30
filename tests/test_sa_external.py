@@ -4,12 +4,15 @@ on the NUC on 2026-10-10), so what is checked is OUR handling: what is requested
 what is deliberately not, and that re-running changes nothing.
 """
 
+import json
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from common import secrets_utils
+from cryptography.fernet import Fernet
 
 from services.service_sa.sa import email_log, external, ha_history, lake
 
@@ -325,6 +328,59 @@ class TestHaExport:
 
         with pytest.raises(RuntimeError, match="401"):
             ha_history.export_ha_history(str(tmp_path), now_utc=NOW, get=failing, config=CONFIG)
+
+
+class TestHaHomeLocation:
+    """_ha_config.json says where the household lives, so it is encrypted at rest."""
+
+    OLD = {"latitude": 1.25, "longitude": 2.5, "time_zone": "UTC", "location_name": "Old"}
+    NEW = {"latitude": 10.75, "longitude": 20.5, "time_zone": "UTC", "location_name": "New"}
+
+    @pytest.fixture(autouse=True)
+    def _key(self, monkeypatch):
+        self._use_new_key(monkeypatch)
+
+    def _use_new_key(self, monkeypatch):
+        monkeypatch.setenv("ALFR3D_SECRETS_KEY", Fernet.generate_key().decode())
+        monkeypatch.setattr(secrets_utils, "_fernet", None)
+
+    def test_the_stored_file_is_encrypted_and_reads_back(self, tmp_path):
+        assert ha_history.record_config(tmp_path, self.OLD, NOW) is True
+
+        stored = (tmp_path / ha_history.CONFIG_FILE).read_text()
+        assert "1.25" not in stored and "Old" not in stored and "latitude" not in stored
+        assert ha_history.read_config_state(tmp_path)["current"] == self.OLD
+        assert [p.name for p in tmp_path.iterdir()] == [ha_history.CONFIG_FILE]
+
+    def test_history_grows_only_when_the_location_changes(self, tmp_path):
+        ha_history.record_config(tmp_path, self.OLD, NOW)
+        assert ha_history.record_config(tmp_path, self.OLD, NOW + timedelta(days=1)) is False
+        assert ha_history.record_config(tmp_path, self.NEW, NOW + timedelta(days=2)) is True
+
+        history = ha_history.read_config_state(tmp_path)["history"]
+
+        assert [h["location_name"] for h in history] == ["Old", "New"]
+
+    def test_a_plaintext_file_is_encrypted_on_the_next_run_and_keeps_its_history(self, tmp_path):
+        legacy = {"current": self.OLD, "history": [{"observed_at": "2026-10-10", **self.OLD}]}
+        path = tmp_path / ha_history.CONFIG_FILE
+        path.write_text(json.dumps(legacy, indent=2))
+
+        assert ha_history.record_config(tmp_path, self.OLD, NOW) is False  # not a location change
+
+        assert "latitude" not in path.read_text()
+        assert ha_history.read_config_state(tmp_path) == legacy
+
+    def test_a_wrong_key_raises_and_leaves_the_file_alone(self, tmp_path, monkeypatch):
+        ha_history.record_config(tmp_path, self.OLD, NOW)
+        path = tmp_path / ha_history.CONFIG_FILE
+        before = path.read_text()
+        self._use_new_key(monkeypatch)
+
+        with pytest.raises(ValueError):
+            ha_history.record_config(tmp_path, self.NEW, NOW)
+
+        assert path.read_text() == before
 
 
 # --- Gmail ------------------------------------------------------------------------------
