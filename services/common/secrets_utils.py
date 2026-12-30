@@ -125,7 +125,7 @@ def _get_fernet():
 
 def encrypt(value):
     if value is None:
-        return value
+        return None
     return _get_fernet().encrypt(value.encode()).decode()
 
 
