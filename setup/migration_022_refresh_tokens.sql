@@ -16,14 +16,3 @@ CREATE TABLE `refresh_tokens` (
 );
 
 ALTER TABLE `refresh_tokens` ADD FOREIGN KEY (user_id) REFERENCES `user` (`id`);
-
--- Data fix: the seed row for user id=1 (`athos`) was inserted with the surrounding quote
--- characters from a copy-pasted Python repr() included as part of the string value itself
--- (MySQL's `\'...\'` escaping makes them literal content, not just delimiters), so
--- werkzeug.security.check_password_hash() would never match it against the real password.
--- Only touches the row if it still has exactly that erroneous value -- a no-op if the
--- password's already been reset through a real flow since.
-UPDATE `user`
-SET `password_hash` = 'pbkdf2:sha256:260000$EVLamhqzR2ib572V$29ecaf8e9ef809496eebf2cc1dafc1c865e0efa0184a89dcca63492ced5290bf'
-WHERE `id` = 1
-  AND `password_hash` = '\'pbkdf2:sha256:260000$EVLamhqzR2ib572V$29ecaf8e9ef809496eebf2cc1dafc1c865e0efa0184a89dcca63492ced5290bf\'';

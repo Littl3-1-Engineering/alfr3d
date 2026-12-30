@@ -5,7 +5,7 @@ import os
 from datetime import datetime, timedelta
 from unittest.mock import patch, MagicMock
 
-import orjson
+from common import jsonutil
 
 # Add the service directory to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "services", "service_environment"))
@@ -228,7 +228,7 @@ def test_get_forecast_parses_nearest_window(
         ]
     }
     mock_response = MagicMock()
-    mock_response.read.return_value = orjson.dumps(forecast_response)
+    mock_response.read.return_value = jsonutil.dumps(forecast_response)
     mock_urlopen.return_value = mock_response
 
     result = weather_util.get_forecast(10.0, 20.0, hours_ahead=6)

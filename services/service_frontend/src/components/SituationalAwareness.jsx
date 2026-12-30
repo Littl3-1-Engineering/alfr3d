@@ -1,214 +1,30 @@
 import { motion, useReducedMotion } from 'framer-motion';
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import PropTypes from 'prop-types';
 import {
   Clock, Thermometer, Mail, Calendar, Music, Smile, PhoneCall, CloudRain, Car, X, ThumbsDown,
-  Focus, Repeat, DoorOpen, Lightbulb, Users, Activity, Gauge, PartyPopper, Moon, ServerCrash, HardDrive,
+  Focus, Repeat, DoorOpen, Lightbulb, Users, Activity, Gauge, PartyPopper, Moon, ServerCrash, HardDrive, Sparkles,
 } from 'lucide-react';
-import { API_BASE_URL } from '../config';
 import { formatTimeWithTimezone } from '../utils/timeUtils';
-import socket from '../utils/socket';
-import { apiFetch } from '../utils/apiClient';
+import {
+  NOT_USEFUL_REASONS, canAccept, canAnswer, cardKey, useSituationCards,
+} from '../hooks/useSituationCards';
 import HudRing from './HudRing';
 
-// No fixed frontend card ceiling. The backend already caps each cycle to its own
-// dynamic limit (MAX_DISPLAYS = len(DISPLAY_RULES) in
-// service_daemon/alfr3ddaemon.py) and publishes only that slice sorted by
-// priority, so the dashboard renders -- and reports "shown" to SA-1's feedback
-// loop -- exactly the set the backend sent. A hardcoded cap here (formerly 9)
-// silently dropped cards the backend deliberately kept once the rule count grew
-// past it, and starved SA-1's suppression logic of shown/dismissed telemetry for
-// the cards it never rendered.
-
-// A card's real identity (SA-1) is (rule_id, subject_key) -- decide_displays()
-// stamps both onto every card it returns. "mode" isn't a reliable identity: two
-// different rules (check_gatherings/"music" and check_now_playing/"now_playing")
-// both stamp "mode": "music". Falls back to `mode` alone for a card from a
-// backend that predates this stamping (or the initial pre-cycle GET) so
-// reporting still has *something* to key on rather than throwing.
-const cardKey = (card) => `${card.rule_id || card.mode}:${card.subject_key || ''}`;
-
-// A card display is one "impression" (SA-1 capture): it starts when the card first appears in the
-// payload and ends when it leaves it, is dismissed, or the page goes away. `shown` is reported
-// every refresh and says nothing about how long a card was actually on screen, so the end of a
-// display also reports one `impression` row carrying the visible time. Time while the tab is
-// hidden does not count, and a display under MIN_IMPRESSION_MS was never really seen, so it is
-// not reported.
-const SURFACE = 'web';
-const MIN_IMPRESSION_MS = 1000;
-
-const newImpressionId = () =>
-  (globalThis.crypto && globalThis.crypto.randomUUID
-    ? globalThis.crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
-
-const pageVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
-
-// Card feedback (SA-1). Three explicit actions, none of them a "like":
-//   Got it      -> `acked`      acknowledges and clears the card; a mild positive
-//   x (swipe)   -> `dismissed`  "seen, no comment"; neutral
-//   Not useful  -> `not_useful` the only clearly negative one, with an optional reason in `detail`
-// The reasons must match _NOT_USEFUL_REASONS in service_api/routes/context.py.
-const NOT_USEFUL_REASONS = [
-  { value: 'wrong_time', label: 'Wrong time' },
-  { value: 'already_knew', label: 'Already knew' },
-  { value: 'not_relevant', label: 'Not relevant' },
-  { value: 'other', label: 'Other' },
-];
-
-const reportCardInteraction = (card, action, extra = {}) => {
-  apiFetch(`${API_BASE_URL}/api/context/card-interaction`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      rule_id: card.rule_id || card.mode,
-      subject_key: card.subject_key || '',
-      action,
-      surface: SURFACE,
-      ...extra,
-    }),
-  }).catch(() => {});
-};
-
+// Which cards there are, what has been answered and what gets reported back (SA-1) all live in
+// hooks/useSituationCards.js, shared with the home page. This file only draws them.
 const SituationalAwareness = ({ timezone = null }) => {
   const reducedMotion = useReducedMotion();
-  const [saData, setSaData] = useState([]);
   // The card whose "Not useful" reasons menu is open (its cardKey), if any.
   const [feedbackMenuKey, setFeedbackMenuKey] = useState(null);
-  const [dismissedKeys, setDismissedKeys] = useState(() => new Set());
-  // key -> { id, card, visibleMs, since }: the displays in progress (see the impression note above).
-  const impressions = useRef(new Map());
+  const { cards: visibleCards, acceptState, feedback, accept, reportTap } = useSituationCards();
 
-  const pauseImpression = (imp) => {
-    if (imp.since !== null) {
-      imp.visibleMs += Date.now() - imp.since;
-      imp.since = null;
-    }
-  };
-
-  const endImpression = (key) => {
-    const imp = impressions.current.get(key);
-    if (!imp) return;
-    impressions.current.delete(key);
-    pauseImpression(imp);
-    if (imp.visibleMs >= MIN_IMPRESSION_MS) {
-      reportCardInteraction(imp.card, 'impression', {
-        impression_id: imp.id,
-        visible_ms: Math.round(imp.visibleMs),
-      });
-    }
-  };
-
-  const endAllImpressions = () => {
-    [...impressions.current.keys()].forEach(endImpression);
-  };
-
-  // The page going away or the tab being hidden ends/pauses every display in progress.
-  useEffect(() => {
-    const onVisibility = () => {
-      impressions.current.forEach((imp) => {
-        if (pageVisible()) {
-          if (imp.since === null) imp.since = Date.now();
-        } else {
-          pauseImpression(imp);
-        }
-      });
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', endAllImpressions);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', endAllImpressions);
-      endAllImpressions();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const fetchSA = async () => {
-      try {
-        const response = await fetch(`${API_BASE_URL}/api/situational-awareness`);
-        if (response.ok) {
-          const data = await response.json();
-          setSaData(data || []);
-        }
-      } catch (error) {
-        console.error('Failed to fetch SA:', error);
-      }
-    };
-
-    fetchSA();
-
-    socket.on('situational_awareness', (data) => {
-      setSaData(data || []);
-    });
-
-    return () => {
-      socket.off('situational_awareness');
-    };
-  }, []);
-
-  // Start a display for each card that is now on screen and end the ones that are not (left the
-  // payload, or dismissed). Declared before the "shown" effect so that one can link its row to the
-  // display it belongs to.
-  useEffect(() => {
-    const onScreen = new Map(
-      saData.filter((card) => !dismissedKeys.has(cardKey(card))).map((card) => [cardKey(card), card])
-    );
-    onScreen.forEach((card, key) => {
-      if (!impressions.current.has(key)) {
-        impressions.current.set(key, {
-          id: newImpressionId(),
-          card,
-          visibleMs: 0,
-          since: pageVisible() ? Date.now() : null,
-        });
-      } else {
-        impressions.current.get(key).card = card; // keep the freshest copy of the card
-      }
-    });
-    [...impressions.current.keys()].filter((key) => !onScreen.has(key)).forEach(endImpression);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saData, dismissedKeys]);
-
-  const impressionIdFor = (card) => {
-    const imp = impressions.current.get(cardKey(card));
-    return imp ? { impression_id: imp.id } : {};
-  };
-
-  // "shown" is reported by the consumer, never assumed by the daemon (SA-1). Fires
-  // once per card per broadcast, not once per identity ever -- decide_displays()'s
-  // repetition damping needs one "shown" row per cycle a card is genuinely
-  // displayed, so re-showing the same identity next cycle must report again, not
-  // dedupe against a past cycle. The effect is keyed on the `saData` array
-  // reference (only changes on a genuine new fetch/socket push), and the ref just
-  // guards against the same identity appearing twice *within* one payload.
-  // Deliberately independent of local dismiss state -- a card the backend sent this
-  // cycle was shown regardless of what the user does with it after.
-  useEffect(() => {
-    const reportedThisCycle = new Set();
-    saData.forEach((card) => {
-      const key = cardKey(card);
-      if (reportedThisCycle.has(key)) return;
-      reportedThisCycle.add(key);
-      reportCardInteraction(card, 'shown', impressionIdFor(card));
-    });
-  }, [saData]);
-
-  // Every feedback action reports against the card's current display and hides it at once,
-  // without waiting for the next server push.
   const handleFeedback = (card, action, detail) => {
-    reportCardInteraction(card, action, {
-      ...impressionIdFor(card),
-      ...(detail ? { detail } : {}),
-    });
     setFeedbackMenuKey(null);
-    setDismissedKeys((prev) => new Set(prev).add(cardKey(card)));
+    feedback(card, action, detail);
   };
 
   const handleDismiss = (card) => handleFeedback(card, 'dismissed');
-
-  const visibleCards = saData.filter((card) => !dismissedKeys.has(cardKey(card)));
 
   const getIcon = (mode) => {
     switch (mode) {
@@ -252,6 +68,8 @@ const SituationalAwareness = ({ timezone = null }) => {
       case 'disk_health': return <HardDrive className="text-fui-magenta" />;
       // Daily DB backup overdue -- same family as disk_health.
       case 'backup_health': return <HardDrive className="text-fui-magenta" />;
+      // Something the household is probably about to do, for one tap -- actionable, magenta.
+      case 'recommendation': return <Sparkles className="text-fui-magenta" />;
       default: return <Thermometer className="text-error" />;
     }
   };
@@ -276,7 +94,7 @@ const SituationalAwareness = ({ timezone = null }) => {
                   href={card.playlist_url || undefined}
                   target="_blank"
                   rel="noreferrer"
-                  onClick={() => reportCardInteraction(card, 'tapped', { ...impressionIdFor(card), detail: 'open playlist' })}
+                  onClick={() => reportTap(card, 'open playlist')}
                   className="flex items-center space-x-2 mt-1 text-xs font-mono text-fui-accent hover:underline min-w-0"
                 >
                   {card.playlist_image && (
@@ -290,16 +108,37 @@ const SituationalAwareness = ({ timezone = null }) => {
                   ♪ {card.track_title}{card.track_artist ? ` — ${card.track_artist}` : ''}
                 </p>
               )}
+              {canAnswer(card) && canAccept(card) && (
+                <div className="mt-1 flex items-center space-x-3 text-xs font-mono">
+                  <button
+                    type="button"
+                    disabled={acceptState[cardKey(card)] === 'sending'}
+                    onClick={() => accept(card)}
+                    className="px-3 py-1 border border-fui-accent text-fui-accent hover:bg-fui-accent/10 disabled:opacity-50 transition-colors duration-200"
+                  >
+                    {card.data.accept_label}
+                  </button>
+                  <span className="text-fui-text/60" title={(card.data.because || []).join('\n')}>
+                    {Math.round(card.data.confidence * 100)}% sure
+                  </span>
+                  {acceptState[cardKey(card)] === 'failed' && (
+                    <span role="alert" className="text-error">Didn&apos;t work. Try again.</span>
+                  )}
+                </div>
+              )}
               <p className="text-xs text-fui-text/60 font-mono">PRIO: {card.priority || 4}</p>
             </div>
-            {!card.urgent && (
+            {!card.urgent && canAnswer(card) && (
               <div className="flex items-center space-x-1 flex-shrink-0">
-                <HudRing
-                  shape="compass"
-                  size={22}
-                  label="Got it"
-                  onClick={() => handleFeedback(card, 'acked')}
-                />
+                {/* A recommendation is answered with accept or dismiss; "got it" would be neither. */}
+                {card.mode !== 'recommendation' && (
+                  <HudRing
+                    shape="compass"
+                    size={22}
+                    label="Got it"
+                    onClick={() => handleFeedback(card, 'acked')}
+                  />
+                )}
                 <button
                   type="button"
                   aria-label="Not useful"
@@ -321,7 +160,7 @@ const SituationalAwareness = ({ timezone = null }) => {
                 </button>
               </div>
             )}
-            {!card.urgent && feedbackMenuKey === cardKey(card) && (
+            {!card.urgent && canAnswer(card) && feedbackMenuKey === cardKey(card) && (
               <div
                 role="menu"
                 aria-label="Why was this not useful?"

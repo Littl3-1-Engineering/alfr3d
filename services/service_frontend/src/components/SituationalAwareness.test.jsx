@@ -394,5 +394,94 @@ describe('SituationalAwareness', () => {
       expect(bodies('tapped')[0]).toMatchObject({ rule_id: 'music', surface: 'web', detail: 'open playlist' })
       expect(bodies('tapped')[0].impression_id).toBe(bodies('shown')[0].impression_id)
     })
+
+    describe('recommendations', () => {
+      const lamps = {
+        mode: 'recommendation', rule_id: 'recommendation', subject_key: 'switch_off:1,2',
+        content: 'Turn off Lamp A and Lamp B?', priority: 2.45,
+        data: {
+          confidence: 0.874, accept_label: 'Turn off', accept_detail: 'accept', because: ['why'],
+          actions: [
+            { kind: 'device_control', device_id: 1, command: 'turn_off' },
+            { kind: 'device_control', device_id: 2, command: 'turn_off' },
+          ],
+        },
+      }
+      const commands = () => globalThis.fetch.mock.calls
+        .filter(([url]) => url.includes('/api/iot/devices/'))
+        .map(([url, options]) => [url.split('/api')[1], JSON.parse(options.body).command])
+
+      it('accepting sends every command, then reports the accept and clears the card', async () => {
+        await renderCard([lamps])
+        expect(screen.getByText('87% sure')).toBeTruthy()
+        expect(screen.queryByLabelText('Got it')).toBeFalsy()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+
+        await waitFor(() => expect(bodies('tapped').length).toBe(1))
+        expect(commands()).toEqual([['/iot/devices/1/control', 'turn_off'], ['/iot/devices/2/control', 'turn_off']])
+        expect(bodies('tapped')[0]).toMatchObject({ subject_key: 'switch_off:1,2', detail: 'accept' })
+        await waitFor(() => expect(screen.queryByText(lamps.content)).toBeFalsy())
+      })
+
+      it('a failed command keeps the card and reports no accept', async () => {
+        await renderCard([lamps])
+        const ok = globalThis.fetch
+        globalThis.fetch = vi.fn((url, options) =>
+          url.includes('/devices/2/') ? Promise.resolve({ ok: false, status: 500 }) : ok(url, options))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+
+        await screen.findByRole('alert')
+        expect(screen.getByText(lamps.content)).toBeTruthy()
+        expect(bodies('tapped').length).toBe(0)
+      })
+
+      it('dismissing does nothing to the devices', async () => {
+        await renderCard([lamps])
+        fireEvent.click(screen.getByLabelText('Dismiss card'))
+        await waitFor(() => expect(bodies('dismissed').length).toBe(1))
+        expect(commands()).toEqual([])
+      })
+
+      it('an action this client does not know has no accept button', async () => {
+        await renderCard([{ ...lamps, data: { ...lamps.data, actions: [{ kind: 'play' }] } }])
+        expect(screen.queryByRole('button', { name: 'Turn off' })).toBeFalsy()
+      })
+
+      it('a dismissed card can come back once the backend has dropped it', async () => {
+        await renderCard([lamps])
+        const push = socket.on.mock.calls.filter(([name]) => name === 'situational_awareness').at(-1)[1]
+        fireEvent.click(screen.getByLabelText('Dismiss card'))
+        act(() => push([{ ...lamps }]))
+        expect(screen.queryByText(lamps.content)).toBeFalsy() // still in flight
+        act(() => push([]))
+        act(() => push([{ ...lamps }]))
+        expect(screen.getByText(lamps.content)).toBeTruthy()
+      })
+    })
+  })
+
+  describe('who may answer', () => {
+    const weather = { rule_id: 'weather', mode: 'weather', content: 'Rain at five', priority: 4 }
+
+    afterEach(() => localStorage.removeItem('alfr3d.sharedScreen'))
+
+    it('a card this viewer may not answer has no buttons and reports nothing', async () => {
+      await renderWithData([{ ...weather, can_answer: false }])
+      expect(screen.queryByLabelText('Dismiss card')).toBeNull()
+      expect(globalThis.fetch.mock.calls.some(([url]) => url.includes('card-interaction'))).toBe(false)
+    })
+
+    it('a shared screen has no buttons, whoever is signed in', async () => {
+      localStorage.setItem('alfr3d.sharedScreen', 'true')
+      await renderWithData([{ ...weather, can_answer: true }])
+      expect(screen.queryByLabelText('Dismiss card')).toBeNull()
+    })
+
+    it('keeps the buttons for someone who may answer, and with a backend that says nothing', async () => {
+      await renderWithData([{ ...weather, can_answer: true }, { ...weather, rule_id: 'mood', mode: 'mood', content: 'x' }])
+      expect(screen.getAllByLabelText('Dismiss card')).toHaveLength(2)
+    })
   })
 })

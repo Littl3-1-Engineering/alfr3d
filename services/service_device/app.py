@@ -6,7 +6,7 @@ import os
 import sys
 import time
 import logging
-import orjson
+from common import jsonutil  # noqa: E402
 import threading
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
@@ -156,7 +156,7 @@ class Device:
                 "subject_id": str(new_device_id),
                 "verb": "created",
             }
-            producer.send("event-stream", orjson.dumps(event))
+            producer.send("event-stream", jsonutil.dumps(event))
         logger.info("Device created successfully")
         return True
 
@@ -528,7 +528,7 @@ if __name__ == "__main__":
         for topic_partition, msgs in messages.items():
             for message in msgs:
                 try:
-                    data = orjson.loads(message.value)
+                    data = jsonutil.loads(message.value)
                     action = data.get("action")
 
                     if action == "exit":
@@ -545,7 +545,7 @@ if __name__ == "__main__":
                         esphome_utils.sync_esphome_devices()
                     elif action == "iot_esphome_discover":
                         esphome_utils.discover_esphome_nodes()
-                except orjson.JSONDecodeError:
+                except jsonutil.JSONDecodeError:
                     logger.warning("Received non-JSON message, ignoring")
                 except Exception as e:
                     logger.error(f"Error processing message: {e}")

@@ -78,7 +78,7 @@ class TestDecideDisplays:
         to run permanently poisoned the pool with mock connections, breaking unrelated
         tests in *other* test files (test_personality.py) later in the same session.
         Suppression itself (the pymysql.connect mock below, for
-        _card_suppression_reason()'s own direct per-card queries) is covered by its
+        _card_hidden_for()'s own direct per-card queries) is covered by its
         own TestCardSuppression class.
         """
         from services.service_sa.sa.context_frame import ContextFrame
@@ -100,6 +100,12 @@ class TestDecideDisplays:
     }
     DISK_HEALTH_CARD = {"mode": "disk_health", "content": "dh", "priority": 5.9}
     BACKUP_HEALTH_CARD = {"mode": "backup_health", "content": "bh", "priority": 5.85}
+    RECOMMENDATION_CARD = {
+        "mode": "recommendation",
+        "content": "Turn off Lamp?",
+        "priority": 2.45,
+        "data": {"subject_key": "switch_off:7", "actions": []},
+    }
     DEVICE_HEALTH_CARD = {
         "mode": "device_health",
         "content": "C200 has been offline for 10 h",
@@ -253,6 +259,7 @@ class TestDecideDisplays:
         check_disk_health=None,
         check_backup_health=None,
         check_device_health=None,
+        check_recommendation=None,
     ):
         """Build a SAEngine with each check_* replaced by a stub returning the given card."""
         from services.service_sa.sa.engine import SAEngine
@@ -287,6 +294,7 @@ class TestDecideDisplays:
         daemon.check_disk_health = MagicMock(return_value=check_disk_health)
         daemon.check_backup_health = MagicMock(return_value=check_backup_health)
         daemon.check_device_health = MagicMock(return_value=check_device_health)
+        daemon.check_recommendation = MagicMock(return_value=check_recommendation)
         return daemon
 
     def test_all_ten_checks_produce_cards_in_priority_order(self):
@@ -361,6 +369,7 @@ class TestDecideDisplays:
             check_disk_health=self.DISK_HEALTH_CARD,
             check_backup_health=self.BACKUP_HEALTH_CARD,
             check_device_health=self.DEVICE_HEALTH_CARD,
+            check_recommendation=[self.RECOMMENDATION_CARD],
         )
 
         result = daemon.decide_displays()
@@ -476,6 +485,7 @@ class TestDecideDisplays:
             check_disk_health=self.DISK_HEALTH_CARD,
             check_backup_health=self.BACKUP_HEALTH_CARD,
             check_device_health=self.DEVICE_HEALTH_CARD,
+            check_recommendation=[self.RECOMMENDATION_CARD],
         )
 
         result = daemon.decide_displays()
@@ -488,7 +498,7 @@ class TestDecideDisplays:
         # rule fired exactly once, so all twenty-four cards come back -- nothing dropped.
         from services.service_sa.sa.engine import SAEngine
 
-        assert len(result) == 27 == SAEngine.MAX_DISPLAYS == len(SAEngine.DISPLAY_RULES)
+        assert len(result) == 28 == SAEngine.MAX_DISPLAYS == len(SAEngine.DISPLAY_RULES)
 
         # No two cards silently collide on priority value.
         # (music and now_playing intentionally share mode "music" at different
@@ -500,6 +510,7 @@ class TestDecideDisplays:
             "event",
             "system_health",
             "empty_house_still_on",
+            "recommendation",
             "travel",
             "rhythm_break_anomaly",
             "device_health",
@@ -561,8 +572,8 @@ class TestDecideDisplays:
 
 
 class TestCardSuppression(TestDecideDisplays):
-    """Tests for SAEngine._card_subject_key()/_card_suppression_reason() and
-    decide_displays()'s suppression pass (SA-1). Inherits TestDecideDisplays'
+    """Tests for SAEngine._card_subject_key()/_card_hidden_for() and decide_displays()'s
+    suppression pass (SA-1). Inherits TestDecideDisplays'
     autouse "no history yet" pymysql.connect stub, CARD constants, and
     _stub_daemon() helper; individual tests re-patch pymysql.connect to
     exercise specific interaction histories."""
@@ -618,320 +629,137 @@ class TestCardSuppression(TestDecideDisplays):
             == "music:track1"
         )
 
-    def test_suppression_reason_is_none_with_no_history(self):
-        from services.service_sa.sa.engine import SAEngine
+    ME, PARTNER = 1, 2
 
-        assert SAEngine()._card_suppression_reason("weather", "") is None
+    @staticmethod
+    def _ago(minutes):
+        return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).replace(tzinfo=None)
 
-    def test_suppression_reason_is_cooldown_right_after_a_dismissal(self):
+    def _hidden_for(self, rows, rule_id="weather"):
+        """Who a card is put away for, given (user id, action, minutes ago) rows."""
         from services.service_sa.sa.engine import SAEngine
 
         with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            mock_cursor.fetchall.return_value = [
-                ("dismissed", datetime.now(timezone.utc).replace(tzinfo=None))
+            cursor = mock_connect.return_value.cursor.return_value
+            cursor.fetchall.return_value = [
+                (user, action, self._ago(minutes))
+                for user, action, minutes in sorted(rows, key=lambda r: -r[2])
             ]
+            return SAEngine()._card_hidden_for(rule_id, "")
 
-            assert SAEngine()._card_suppression_reason("weather", "") == "cooldown"
+    def test_nobody_with_no_history(self):
+        assert self._hidden_for([]) == []
 
-    def test_suppression_reason_is_none_once_cooldown_has_elapsed(self):
-        from services.service_sa.sa.engine import (
-            SAEngine,
-            CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES,
-        )
-
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            old = datetime.now(timezone.utc) - timedelta(
-                minutes=CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES + 5
-            )
-            mock_cursor.fetchall.return_value = [("dismissed", old.replace(tzinfo=None))]
-
-            assert SAEngine()._card_suppression_reason("weather", "") is None
+    def test_a_dismissal_hides_it_for_that_person_only(self):
+        assert self._hidden_for([(self.ME, "dismissed", 1)]) == [self.ME]
+        both = [(self.ME, "dismissed", 1), (self.PARTNER, "acked", 5)]
+        assert self._hidden_for(both) == [self.ME, self.PARTNER]
 
     def test_checkmark_and_swipe_share_the_normal_cooldown(self):
         """acked ("got it") and dismissed (swipe) both clear the card for the normal cooldown."""
-        from services.service_sa.sa.engine import (
-            SAEngine,
-            CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES,
-        )
+        from services.service_sa.sa.engine import CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES as span
 
         for action in ("acked", "dismissed"):
-            with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-                mock_cursor = MagicMock()
-                mock_connect.return_value.cursor.return_value = mock_cursor
-                recent = datetime.now(timezone.utc).replace(tzinfo=None)
-                mock_cursor.fetchall.return_value = [(action, recent)]
-                assert SAEngine()._card_suppression_reason("weather", "") == "cooldown", action
-
-                old = datetime.now(timezone.utc) - timedelta(
-                    minutes=CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES + 5
-                )
-                mock_cursor.fetchall.return_value = [(action, old.replace(tzinfo=None))]
-                assert SAEngine()._card_suppression_reason("weather", "") is None, action
+            assert self._hidden_for([(self.ME, action, span - 5)]) == [self.ME], action
+            assert self._hidden_for([(self.ME, action, span + 5)]) == [], action
 
     def test_not_useful_silences_far_longer_than_a_swipe(self):
-        """A swipe is neutral and is back after an hour; not_useful is strong and is still
-        suppressed at that point, then released after its own (day-long) cooldown."""
         from services.service_sa.sa.engine import (
-            SAEngine,
-            CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES,
-            CARD_SUPPRESSION_NOT_USEFUL_COOLDOWN_MINUTES,
+            CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES as swipe,
+            CARD_SUPPRESSION_NOT_USEFUL_COOLDOWN_MINUTES as not_useful,
         )
 
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            engine = SAEngine()
+        assert self._hidden_for([(self.ME, "not_useful", swipe + 5)]) == [self.ME]
+        assert self._hidden_for([(self.ME, "not_useful", not_useful + 5)]) == []
 
-            past_swipe = datetime.now(timezone.utc) - timedelta(
-                minutes=CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES + 5
-            )
-            mock_cursor.fetchall.return_value = [("dismissed", past_swipe.replace(tzinfo=None))]
-            assert engine._card_suppression_reason("weather", "") is None
-            mock_cursor.fetchall.return_value = [("not_useful", past_swipe.replace(tzinfo=None))]
-            assert engine._card_suppression_reason("weather", "") == "cooldown"
+    def test_a_tap_ends_only_the_tappers_own_cooldown(self):
+        """A later tap is real re-engagement, so the card may show again -- for whoever tapped."""
+        rows = [(self.ME, "dismissed", 10), (self.PARTNER, "dismissed", 10)]
+        assert self._hidden_for([*rows, (self.PARTNER, "tapped", 1)]) == [self.ME]
 
-            past_not_useful = datetime.now(timezone.utc) - timedelta(
-                minutes=CARD_SUPPRESSION_NOT_USEFUL_COOLDOWN_MINUTES + 5
-            )
-            mock_cursor.fetchall.return_value = [
-                ("not_useful", past_not_useful.replace(tzinfo=None))
-            ]
-            assert engine._card_suppression_reason("weather", "") is None
-
-    @staticmethod
-    def _history_cursor(feedback_rows, history_rows):
-        """A cursor that answers each of _card_suppression_reason's two queries: the latest
-        feedback/tap row, then the recent-history window (told apart by the SQL)."""
-        cursor = MagicMock()
-
-        def fetchall():
-            sql = cursor.execute.call_args.args[0]
-            return feedback_rows if "'acked'" in sql else history_rows
-
-        cursor.fetchall.side_effect = fetchall
-        return cursor
-
-    def test_a_later_shown_does_not_cancel_a_cooldown(self):
-        """The other surface (or the next refresh) reports `shown` after the dismissal; the card
-        must stay suppressed -- the bug the first live not_useful test exposed."""
-        from services.service_sa.sa.engine import SAEngine
-
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            for action in ("dismissed", "acked", "not_useful"):
-                cursor = self._history_cursor(
-                    feedback_rows=[(action, now - timedelta(minutes=2))],
-                    history_rows=[("shown", now)] * 3 + [(action, now - timedelta(minutes=2))],
-                )
-                mock_connect.return_value.cursor.return_value = cursor
-                assert SAEngine()._card_suppression_reason("weather", "") == "cooldown", action
-
-    def test_a_cooldown_outlives_the_history_window(self):
-        """Ten newer `shown` rows push the feedback row out of the 10-row history query; the
-        dedicated feedback query still finds it."""
-        from services.service_sa.sa.engine import SAEngine
-
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_connect.return_value.cursor.return_value = self._history_cursor(
-                feedback_rows=[("dismissed", now - timedelta(minutes=10))],
-                history_rows=[("shown", now)] * 10,
-            )
-            assert SAEngine()._card_suppression_reason("weather", "") == "cooldown"
-
-    def test_a_tap_after_feedback_ends_the_cooldown(self):
-        """A later tap is real re-engagement, so the card may show again."""
-        from services.service_sa.sa.engine import SAEngine
-
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_connect.return_value.cursor.return_value = self._history_cursor(
-                feedback_rows=[("tapped", now - timedelta(minutes=1))],
-                history_rows=[("tapped", now - timedelta(minutes=1))],
-            )
-            assert SAEngine()._card_suppression_reason("weather", "") is None
-
-    def test_not_useful_never_suppresses_an_urgent_card(self):
-        """Whatever feedback says, an urgent card is never suppressed, and the history is not
-        even read for it."""
-        daemon = self._stub_daemon(check_system_health=self.SYSTEM_HEALTH_CARD)
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            mock_cursor.fetchall.return_value = [
-                ("not_useful", datetime.now(timezone.utc).replace(tzinfo=None))
-            ]
-            result = daemon.decide_displays()
-        assert [card["mode"] for card in result] == ["system_health"]
-
-    def test_checkmark_breaks_a_run_of_unacknowledged_shows(self):
-        from services.service_sa.sa.engine import (
-            SAEngine,
-            CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES,
-            CARD_SUPPRESSION_DEFAULT_REPETITION_CYCLES,
-        )
-
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            old = (
-                datetime.now(timezone.utc)
-                - timedelta(minutes=CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES + 5)
-            ).replace(tzinfo=None)
-            mock_cursor.fetchall.return_value = [("acked", old)] + [
-                ("shown", old)
-            ] * CARD_SUPPRESSION_DEFAULT_REPETITION_CYCLES
-            assert SAEngine()._card_suppression_reason("weather", "") is None
-
-    def test_suppression_reason_is_repetition_after_enough_unacknowledged_shows(self):
-        from services.service_sa.sa.engine import (
-            SAEngine,
-            CARD_SUPPRESSION_DEFAULT_REPETITION_CYCLES,
-        )
-
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            now = datetime.now(timezone.utc).replace(tzinfo=None)
-            mock_cursor.fetchall.return_value = [
-                ("shown", now)
-            ] * CARD_SUPPRESSION_DEFAULT_REPETITION_CYCLES
-
-            assert SAEngine()._card_suppression_reason("weather", "") == "repetition"
-
-    def test_suppression_reason_is_none_below_repetition_threshold(self):
+    def test_only_answers_by_someone_inside_the_longest_cooldown_are_read(self):
+        """`shown` rows must not reach the cooldown (they once cancelled it), nor may rows from
+        before the API recorded who answered."""
         from services.service_sa.sa.engine import SAEngine
 
         with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            now = datetime.now(timezone.utc).replace(tzinfo=None)
-            mock_cursor.fetchall.return_value = [("shown", now)] * 3
+            cursor = mock_connect.return_value.cursor.return_value
+            cursor.fetchall.return_value = []
+            SAEngine()._card_hidden_for("weather", "")
+        (call,) = cursor.execute.call_args_list  # the default threshold needs no second query
+        sql, (rule_id, subject_key, since) = call.args
+        assert "'dismissed', 'acked', 'not_useful', 'tapped'" in sql and "shown" not in sql
+        assert "user_id IS NOT NULL" in sql
+        assert (rule_id, subject_key) == ("weather", "")
+        assert self._ago(24 * 60 + 1) < since < self._ago(24 * 60 - 1)
 
-            assert SAEngine()._card_suppression_reason("weather", "") is None
-
-    def test_suppression_reason_a_tap_resets_the_repetition_run(self):
-        """A 'tapped' interaction mixed into recent history breaks the
-        consecutive-shown run -- only the unbroken run since the most recent
-        non-'shown' action counts, even though the total 'shown' count across
-        all returned rows exceeds the threshold."""
+    def test_shown_again_and_again_without_a_touch_wears_out_per_person(self):
         from services.service_sa.sa.engine import (
+            CARD_SUPPRESSION_REPETITION_CYCLES_BY_RULE as by_rule,
             SAEngine,
-            CARD_SUPPRESSION_DEFAULT_REPETITION_CYCLES,
         )
 
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            now = datetime.now(timezone.utc).replace(tzinfo=None)
-            rows = (
-                [("shown", now)] * 3
-                + [("tapped", now)]
-                + [("shown", now)] * CARD_SUPPRESSION_DEFAULT_REPETITION_CYCLES
-            )
-            mock_cursor.fetchall.return_value = rows
+        history = [(self.ME, "shown")] * 5 + [(self.PARTNER, "shown")] * 4 + [(3, "acked")] * 5
+        with patch.dict(by_rule, {"weather": 5}), patch(
+            "services.service_sa.sa.engine.pymysql.connect"
+        ) as mock_connect:
+            cursor = mock_connect.return_value.cursor.return_value
+            cursor.fetchall.side_effect = [[], history]
+            assert SAEngine()._card_hidden_for("weather", "") == [self.ME]
+            assert "action <> 'impression'" in cursor.execute.call_args.args[0]
 
-            assert SAEngine()._card_suppression_reason("weather", "") is None
-
-    def test_suppression_reason_is_none_on_db_error(self):
+    def test_hidden_for_nobody_on_db_error(self):
         import pymysql
         from services.service_sa.sa.engine import SAEngine
 
         with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            mock_cursor.execute.side_effect = pymysql.err.OperationalError("db down")
+            cursor = mock_connect.return_value.cursor.return_value
+            cursor.execute.side_effect = pymysql.err.OperationalError("db down")
+            assert SAEngine()._card_hidden_for("weather", "") == []
 
-            assert SAEngine()._card_suppression_reason("weather", "") is None
-
-    def test_dismissed_card_does_not_reappear_next_cycle(self):
-        """decide_displays()-level integration: a card whose identity was just
-        dismissed is dropped entirely, not just flagged."""
-        daemon = self._stub_daemon(check_weather=self.WEATHER_CARD)
-
+    def _decide_after_a_dismissal(self, **checks):
+        daemon = self._stub_daemon(**checks)
         with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            mock_cursor.fetchall.return_value = [
-                ("dismissed", datetime.now(timezone.utc).replace(tzinfo=None))
-            ]
+            cursor = mock_connect.return_value.cursor.return_value
+            cursor.fetchall.return_value = [(self.ME, "dismissed", self._ago(1))]
+            return daemon.decide_displays(), cursor
 
-            result = daemon.decide_displays()
+    def test_a_dismissed_card_is_kept_for_everyone_else(self):
+        (card,), _ = self._decide_after_a_dismissal(check_weather=dict(self.WEATHER_CARD))
+        assert card["hidden_for"] == [self.ME]
 
-        assert result == []
+    def test_an_urgent_card_cannot_be_put_away(self):
+        """Whatever feedback says, and the history is not even read for it."""
+        for check, card in (
+            ("check_system_health", self.SYSTEM_HEALTH_CARD),
+            (
+                "check_household_composition",
+                dict(self.HOUSEHOLD_COMPOSITION_CARD, priority=2.3, urgent=True),
+            ),
+        ):
+            (result,), cursor = self._decide_after_a_dismissal(**{check: dict(card)})
+            assert not result.get("hidden_for")
+            asked = [c for c in cursor.execute.call_args_list if "card_interactions" in c.args[0]]
+            assert asked == []
 
-    def test_urgent_household_composition_card_is_never_suppressed(self):
-        """Explicit acceptance-criteria test: a security-relevant card
-        (household_composition's elevated/`urgent` variant) must show even
-        with a fresh dismissal on record -- and card_interactions must not
-        even be queried for it, since the override short-circuits before
-        any suppression check. (build_context_frame() still makes its own,
-        unrelated real queries on this same shared cursor -- filtered out
-        below rather than asserting no query happened at all.)"""
-        urgent_card = dict(self.HOUSEHOLD_COMPOSITION_CARD, priority=2.3, urgent=True)
-        daemon = self._stub_daemon(check_household_composition=urgent_card)
+    def test_the_ambient_household_card_can_be_put_away(self):
+        ambient = dict(self.HOUSEHOLD_COMPOSITION_CARD, urgent=False)
+        (card,), _ = self._decide_after_a_dismissal(check_household_composition=ambient)
+        assert card["hidden_for"] == [self.ME]
 
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            mock_cursor.fetchall.return_value = [
-                ("dismissed", datetime.now(timezone.utc).replace(tzinfo=None))
-            ]
-
-            result = daemon.decide_displays()
-
-        assert result == [urgent_card]
-        card_interaction_queries = [
-            c for c in mock_cursor.execute.call_args_list if "card_interactions" in c.args[0]
-        ]
-        assert card_interaction_queries == []
-
-    def test_ambient_household_composition_card_can_still_be_suppressed(self):
-        """Only the urgent variant is exempt -- the ambient
-        (urgent=False) household_composition card follows normal
-        suppression rules like anything else."""
-        ambient_card = dict(self.HOUSEHOLD_COMPOSITION_CARD, urgent=False)
-        daemon = self._stub_daemon(check_household_composition=ambient_card)
-
-        with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            mock_cursor.fetchall.return_value = [
-                ("dismissed", datetime.now(timezone.utc).replace(tzinfo=None))
-            ]
-
-            result = daemon.decide_displays()
-
-        assert result == []
-
-    def test_different_rhythm_break_anomaly_entities_have_independent_suppression(self):
-        """Dismissing one device's rhythm-break card must not suppress a
-        different device's -- proves subject_key actually scopes the query,
-        not just rule_id."""
+    def test_different_entities_are_put_away_independently(self):
         from services.service_sa.sa.engine import SAEngine
 
-        def fetchall_by_subject_key(*args, **_kwargs):
-            _rule_id, subject_key, *_rest = args
-            if subject_key == "Garage light":
-                return [("dismissed", datetime.now(timezone.utc).replace(tzinfo=None))]
-            return []  # "Kitchen light" has no history at all
-
         with patch("services.service_sa.sa.engine.pymysql.connect") as mock_connect:
-            mock_cursor = MagicMock()
-            mock_connect.return_value.cursor.return_value = mock_cursor
-            mock_cursor.fetchall.side_effect = lambda: fetchall_by_subject_key(
-                *mock_cursor.execute.call_args.args[1]
+            cursor = mock_connect.return_value.cursor.return_value
+            cursor.fetchall.side_effect = lambda: (
+                [(self.ME, "dismissed", self._ago(1))]
+                if cursor.execute.call_args.args[1][1] == "Garage light"
+                else []
             )
-
-            daemon = SAEngine()
-            assert daemon._card_suppression_reason("rhythm_break_anomaly", "Garage light") == (
-                "cooldown"
-            )
-            assert daemon._card_suppression_reason("rhythm_break_anomaly", "Kitchen light") is None
+            engine = SAEngine()
+            assert engine._card_hidden_for("rhythm_break_anomaly", "Garage light") == [self.ME]
+            assert engine._card_hidden_for("rhythm_break_anomaly", "Kitchen light") == []
 
 
 class TestMoodUtils:
@@ -1250,8 +1078,8 @@ class TestCheckGatherings:
         total_count's COUNT()) returns decimal.Decimal via pymysql. Before SA-5 that was fine
         -- guest_count only ever got interpolated into an f-string. Once SA-5 started putting
         it directly into the card's "data" dict for JSON publishing, an unconverted Decimal
-        broke orjson.dumps() on the very first live cycle with a real gathering. Card fields
-        must be plain int so json/orjson serialization never chokes on them."""
+        broke jsonutil.dumps() on the very first live cycle with a real gathering. Card fields
+        must be plain int so JSON serialization never chokes on them."""
         from decimal import Decimal
 
         from services.service_sa.sa.engine import SAEngine
@@ -3413,7 +3241,7 @@ class TestContextFrameFetchers:
 
     @patch("services.service_sa.sa.context_frame.pymysql.connect")
     def test_fetch_esphome_climate_snapshot_returns_a_dict(self, mock_connect):
-        import orjson
+        from common import jsonutil
 
         from services.service_sa.sa.context_frame import fetch_esphome_climate_snapshot
 
@@ -3423,12 +3251,12 @@ class TestContextFrameFetchers:
             (
                 "Temperature",
                 1,
-                orjson.dumps({"state": 24.9, "attributes": {"unit_of_measurement": "°C"}}),
+                jsonutil.dumps({"state": 24.9, "attributes": {"unit_of_measurement": "°C"}}),
             ),
             (
                 "Humidity",
                 1,
-                orjson.dumps({"state": 60.9, "attributes": {"unit_of_measurement": "%"}}),
+                jsonutil.dumps({"state": 60.9, "attributes": {"unit_of_measurement": "%"}}),
             ),
         ]
 
@@ -3445,7 +3273,7 @@ class TestContextFrameFetchers:
     def test_fetch_esphome_climate_snapshot_ignores_a_wifi_signal_percent_row(self, mock_connect):
         """A WiFi-signal sensor can also report a '%' unit -- the fetcher matches by name
         substring, not unit, so it must not mistake a wifi-signal-percent row for humidity."""
-        import orjson
+        from common import jsonutil
 
         from services.service_sa.sa.context_frame import fetch_esphome_climate_snapshot
 
@@ -3455,12 +3283,12 @@ class TestContextFrameFetchers:
             (
                 "WiFi Signal Percent",
                 1,
-                orjson.dumps({"state": 100, "attributes": {"unit_of_measurement": "%"}}),
+                jsonutil.dumps({"state": 100, "attributes": {"unit_of_measurement": "%"}}),
             ),
             (
                 "Humidity",
                 1,
-                orjson.dumps({"state": 60.9, "attributes": {"unit_of_measurement": "%"}}),
+                jsonutil.dumps({"state": 60.9, "attributes": {"unit_of_measurement": "%"}}),
             ),
         ]
 
@@ -4065,21 +3893,3 @@ class TestLearnerEntrypoint:
         assert not hasattr(alfr3ddaemon, "compute_entity_baselines")
         assert not hasattr(alfr3ddaemon.MyDaemon, "check_situational_awareness")
         assert "compute_entity_baselines)" not in inspect.getsource(alfr3ddaemon.init_daemon)
-
-
-class TestCardSuppressionIgnoresImpressionRows:
-    """`impression` rows (end-of-display records with a visible time) must not be the 'latest
-    action' that hides a dismissal, nor break a run of `shown` rows."""
-
-    @patch("services.service_sa.sa.engine.pymysql.connect")
-    def test_the_history_query_excludes_them(self, mock_connect):
-        from services.service_sa.sa.engine import SAEngine
-
-        mock_cursor = MagicMock()
-        mock_connect.return_value.cursor.return_value = mock_cursor
-        mock_cursor.fetchall.return_value = []
-
-        SAEngine()._card_suppression_reason("weather", "")
-
-        sql = mock_cursor.execute.call_args.args[0]
-        assert "action <> 'impression'" in sql

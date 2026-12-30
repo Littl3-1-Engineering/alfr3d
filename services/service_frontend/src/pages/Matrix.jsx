@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import { useState, lazy, Suspense } from 'react';
+import { lazy, Suspense } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import HudLoading from '../components/HudLoading';
 import HudRing from '../components/HudRing';
 import TacticalPanel from '../components/TacticalPanel';
@@ -48,7 +49,6 @@ const LoadingFallback = () => (
 );
 
 const Matrix = () => {
-  const [activeTab, setActiveTab] = useState('routines');
   const { themeColors } = useTheme();
 
   const tabs = [
@@ -60,6 +60,12 @@ const Matrix = () => {
     { id: 'system', label: 'System', component: System },
   ];
 
+  // The tab is in the address, so the menu can open one and a reload stays on it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wanted = searchParams.get('tab');
+  const activeTab = tabs.some((tab) => tab.id === wanted) ? wanted : 'routines';
+  const setActiveTab = (tab) => setSearchParams({ tab }, { replace: true });
+
   const ActiveComponent = tabs.find(tab => tab.id === activeTab)?.component;
 
   return (
@@ -67,13 +73,14 @@ const Matrix = () => {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.8 }}
-      className="min-h-screen p-8 bg-fui-bg"
+      className="min-h-screen p-3 md:p-8 bg-fui-bg"
       style={{
         backgroundImage: "linear-gradient(to right, var(--theme-tactical-grid) 1px, transparent 1px), linear-gradient(to bottom, var(--theme-tactical-grid) 1px, transparent 1px)",
         backgroundSize: '20px 20px'
       }}
     >
-      <div className="max-w-7xl mx-auto">
+      {/* The health map needs the room; every other tab reads better narrow. */}
+      <div className={`${activeTab === 'system' ? 'max-w-[1680px]' : 'max-w-7xl'} mx-auto`}>
         <motion.h1
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -83,9 +90,9 @@ const Matrix = () => {
           ALFR3D Matrix
         </motion.h1>
 
-        <div className="flex">
+        <div className="flex flex-col lg:flex-row">
           {/* Vertical Tabs */}
-          <div className="w-64 mr-8">
+          <div className="w-full lg:w-64 shrink-0 mb-6 lg:mb-0 lg:mr-8">
             <TacticalPanelVariant3 title="Systems" className="p-0">
               <div className="p-4">
                 {tabs.map((tab, index) => (
@@ -109,7 +116,7 @@ const Matrix = () => {
           </div>
 
           {/* Content */}
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <TacticalPanelVariant1 title={tabs.find(tab => tab.id === activeTab)?.label || 'System'} className="min-h-[600px]">
               <motion.div
                 key={activeTab}
