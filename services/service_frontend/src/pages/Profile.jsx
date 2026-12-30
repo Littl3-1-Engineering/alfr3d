@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { User, Save } from 'lucide-react';
+import { LogOut, User, Save } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
 import { useAuth } from '../utils/useAuth';
+import { isSharedScreen, setSharedScreen } from '../utils/sharedScreen';
 import HudLoading from '../components/HudLoading';
 
 const Profile = () => {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [aboutMe, setAboutMe] = useState('');
@@ -19,7 +20,7 @@ const Profile = () => {
   const loadProfile = useCallback(() => {
     if (!user) return;
     setLoading(true);
-    fetch(`${API_BASE_URL}/api/users`)
+    apiFetch(`${API_BASE_URL}/api/users`)
       .then((res) => res.json())
       .then((users) => {
         const mine = (users || []).find((u) => String(u.id) === String(user.id));
@@ -159,6 +160,36 @@ const Profile = () => {
               </button>
             </form>
           )}
+
+          <label className="mt-6 pt-4 border-t border-primary/30 flex items-start space-x-3 text-sm text-primary">
+            <input
+              type="checkbox"
+              defaultChecked={isSharedScreen()}
+              onChange={(e) => {
+                setSharedScreen(e.target.checked);
+                window.location.reload();
+              }}
+              className="mt-1"
+            />
+            <span>
+              This is a shared screen
+              <span className="block text-text-primary/60">
+                For a tablet everyone walks past. It shows the house&apos;s cards only, and nobody can
+                answer them here.
+              </span>
+            </span>
+          </label>
+
+          <div className="mt-6 pt-4 border-t border-primary/30 flex flex-wrap items-center justify-between gap-4 text-sm">
+            <button
+              type="button"
+              onClick={logout}
+              className="flex items-center space-x-2 px-4 py-2 border border-primary/50 rounded-lg text-primary hover:bg-primary/20 transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign out</span>
+            </button>
+          </div>
         </motion.div>
       </div>
     </motion.div>

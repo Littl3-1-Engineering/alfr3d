@@ -155,14 +155,14 @@ const Blueprint = ({ onDeviceSelect }) => {
 
   const fetchDevices = useCallback(async () => {
     try {
-      const response = await fetch(API_BASE_URL + '/api/devices');
+      const response = await apiFetch(API_BASE_URL + '/api/devices');
       const allDevices = await response.json();
       const alfredDevices = allDevices.filter(device => device.user === 'alfr3d');
       alfredRef.current = alfredDevices;
 
       let iotDevices = [];
       try {
-        const iotResponse = await fetch(API_BASE_URL + '/api/iot/devices');
+        const iotResponse = await apiFetch(API_BASE_URL + '/api/iot/devices');
         if (iotResponse.ok) {
           iotDevices = await iotResponse.json();
           iotRef.current = iotDevices;
@@ -179,7 +179,7 @@ const Blueprint = ({ onDeviceSelect }) => {
 
   const fetchUsers = useCallback(async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/users?online=true`);
+      const response = await apiFetch(`${API_BASE_URL}/api/users?online=true`);
       if (response.ok) {
         const data = await response.json();
         setUsers(data);

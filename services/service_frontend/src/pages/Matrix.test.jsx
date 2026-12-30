@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import Matrix from './Matrix'
 import { ThemeProvider } from '../utils/ThemeContext'
 import { UiPrefsProvider } from '../utils/UiPrefsContext'
@@ -7,9 +8,15 @@ import { UiPrefsProvider } from '../utils/UiPrefsContext'
 const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })
 
+const renderMatrix = (at = '/matrix') => render(
+  <MemoryRouter initialEntries={[at]}>
+    <ThemeProvider><UiPrefsProvider><Matrix /></UiPrefsProvider></ThemeProvider>
+  </MemoryRouter>
+)
+
 const openCustomizations = async () => {
   globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] })
-  const utils = render(<ThemeProvider><UiPrefsProvider><Matrix /></UiPrefsProvider></ThemeProvider>)
+  const utils = renderMatrix()
   fireEvent.click(screen.getByRole('button', { name: /customizations/i }))
   await waitFor(() => expect(screen.getByText('HUD Rings')).toBeInTheDocument())
   return utils
@@ -43,5 +50,13 @@ describe('Matrix ring gallery', () => {
     await openCustomizations()
     expect(screen.getByText(/Goran Spasojevic/)).toBeInTheDocument()
     expect(screen.getByText(/codepen\.io\/gorango/)).toBeInTheDocument()
+  })
+})
+
+describe('Matrix tabs', () => {
+  it('opens the tab named in the address', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] })
+    renderMatrix('/matrix?tab=customizations')
+    await waitFor(() => expect(screen.getByText('HUD Rings')).toBeInTheDocument())
   })
 })

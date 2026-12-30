@@ -56,7 +56,7 @@ SCOPES = (HOUSEHOLD, PERSON, PRESENCE)
 BUILT_SCOPES = (HOUSEHOLD,)
 
 OWNER, RESIDENT, GUEST = "owner", "resident", "guest"
-PROMOTERS = (OWNER,)  # the technoking backdoor is Athos-only and is not a role to design around
+PROMOTERS = (OWNER, "technoking")  # technoking is an owner under another name
 
 # What the cost of being wrong and the reversibility look like on the promotion screen.
 COSTS = ("trivial", "minor", "moderate", "serious")

@@ -38,7 +38,7 @@ const Integrations = () => {
   const fetchEspNodes = useCallback(async () => {
     setEspLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/iot/esphome/nodes`);
+      const response = await apiFetch(`${API_BASE_URL}/api/iot/esphome/nodes`);
       if (response.ok) {
         setEspNodes(await response.json());
       }
@@ -128,8 +128,8 @@ const Integrations = () => {
   useEffect(() => {
     const fetchStatus = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/integrations/status`);
-        const iotResponse = await fetch(`${API_BASE_URL}/api/iot/status`);
+        const response = await apiFetch(`${API_BASE_URL}/api/integrations/status`);
+        const iotResponse = await apiFetch(`${API_BASE_URL}/api/iot/status`);
 
         let status = {};
         if (response.ok) {
@@ -240,7 +240,7 @@ const Integrations = () => {
 
   const handleSpotifyAuthorize = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/music/spotify/auth`);
+      const response = await apiFetch(`${API_BASE_URL}/api/music/spotify/auth`);
       const data = await response.json();
       if (data.auth_url) {
         window.open(data.auth_url, '_blank', 'noopener,noreferrer');
