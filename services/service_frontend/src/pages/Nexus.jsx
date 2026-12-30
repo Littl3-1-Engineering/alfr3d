@@ -26,6 +26,7 @@ import NowPlayingCard from '../components/NowPlayingCard';
 import HudRing from '../components/HudRing';
 import { useTheme } from '../utils/useTheme';
 import { useUiPrefs } from '../utils/useUiPrefs';
+import { apiFetch } from '../utils/apiClient';
 
 // `shape` turns the boot log into a HUD checklist instead of scrolling text: each line's
 // ring spins while that line is the current step and bounce-settles as it completes. The
@@ -184,7 +185,7 @@ const Nexus = () => {
     tabsMode ? { showTab: true, onToggle: () => togglePanel(id) } : {}
   ), [tabsMode, togglePanel]);
 
-  const fetchJson = (url) => fetch(url).then(r => r.ok ? r.json() : Promise.reject(r.status));
+  const fetchJson = (url) => apiFetch(url).then(r => r.ok ? r.json() : Promise.reject(r.status));
 
   const { data: weather, error: weatherError } = useQuery({ queryKey: ['weather'], queryFn: () => fetchJson(`${API_BASE_URL}/api/weather`), staleTime: 5 * 60 * 1000 });
   const { data: containers, error: containersError } = useQuery({ queryKey: ['containers'], queryFn: () => fetchJson(`${API_BASE_URL}/api/containers`), staleTime: 5 * 60 * 1000 });

@@ -87,7 +87,7 @@ from sa.health_cards import (  # noqa: F401  (re-exported)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../common"))
 from common import calendar_utils, gmail_utils, spotify_utils  # noqa: E402,F401
 from common import get_producer  # noqa: E402
-from common import db_utils  # noqa: E402
+from common import card_audience, db_utils  # noqa: E402
 from common import day_context  # noqa: E402
 
 logger = logging.getLogger("SALog")
@@ -297,11 +297,8 @@ class SAEngine(
         ("recommendation", 2.45, "check_recommendation"),
     )
 
-    # Cap on cards published per cycle. Tied to the number of registered rules so
-    # that every currently-registered category can coexist — previously a hardcoded
-    # [:4] slice silently dropped weather (priority 5) whenever all five checks
-    # fired. Grows automatically if DISPLAY_RULES grows, so adding a rule doesn't
-    # silently reintroduce the same drop.
+    # The number of card categories. Not a cap: the list is shared by every screen's view, so
+    # cutting it could drop one person's card because of another's.
     MAX_DISPLAYS = len(DISPLAY_RULES)
 
     def build_context_frame(self):
@@ -337,6 +334,11 @@ class SAEngine(
             frame.person_presence = context_frame.fetch_person_presence()
         except Exception as e:
             logger.error(f"Context frame: person_presence build failed: {e}")
+
+        try:
+            frame.account_people = context_frame.fetch_account_people()
+        except Exception as e:
+            logger.error(f"Context frame: account_people build failed: {e}")
 
         try:
             frame.smarthome_online = context_frame.fetch_smarthome_online()
@@ -384,11 +386,11 @@ class SAEngine(
         frame field still receives it, for consistency and so it shares `frame.now` with every
         other card this cycle.
 
-        A suppression pass (SA-1) runs after collection, before the sort: a card whose
-        identity was recently dismissed, or has repeated too many cycles running with no
-        interaction at all, is dropped -- unless its `urgent` field opts it out entirely
-        (see CARD_SUPPRESSION_NEVER_OVERRIDE_FIELD; household_composition's elevated
-        variant is the only rule using this today).
+        Every card is labelled with its audience and with the people who have put it away
+        (`hidden_for`, SA-1: dismissed recently, or repeated too many cycles running with no
+        interaction at all). Nothing is dropped here: a card one person dismissed is still
+        everybody else's, so the API applies both when it builds each screen's view. A card whose
+        `urgent` field is set cannot be put away (CARD_SUPPRESSION_NEVER_OVERRIDE_FIELD).
         """
         frame = self.build_context_frame()
         collected = []
@@ -405,6 +407,7 @@ class SAEngine(
 
         displays = []
         for rule_id, card in collected:
+            self._stamp_audience(rule_id, card, frame)
             # Stamp the card's own identity onto it so consumers (React dashboard, Nexus
             # Launcher) can report shown/tapped/dismissed against the same (rule_id,
             # subject_key) this suppression pass uses -- without this, a consumer would
@@ -413,13 +416,12 @@ class SAEngine(
             subject_key = self._card_subject_key(rule_id, card)
             card["rule_id"] = rule_id
             card["subject_key"] = subject_key
-            if card.get(CARD_SUPPRESSION_NEVER_OVERRIDE_FIELD):
-                displays.append(card)
-                continue
-            reason = self._card_suppression_reason(rule_id, subject_key)
-            if reason:
-                logger.info(f"Suppressing {rule_id} card (subject={subject_key!r}): {reason}")
-                continue
+            if not card.get(CARD_SUPPRESSION_NEVER_OVERRIDE_FIELD):
+                hidden = {
+                    *card.get("hidden_for", ()),
+                    *self._card_hidden_for(rule_id, subject_key),
+                }
+                card["hidden_for"] = sorted(hidden)
             displays.append(card)
 
         if not displays:
@@ -430,7 +432,40 @@ class SAEngine(
         displays.sort(key=lambda x: x["priority"])
 
         logger.debug("Final displays selected: " + str(displays))
-        return displays[: self.MAX_DISPLAYS]
+        self._log_views(displays, frame)
+        return displays
+
+    @staticmethod
+    def _stamp_audience(rule_id, card, frame):
+        """Say who a card is for (common/card_audience.py). A check that knows better than the
+        rule's default has already set `audience`, and one that knows whose phone its signal came
+        from has set `audience_user_id`. The calendar and mail cards belong to whoever connected
+        the Google account; what is left to resume belongs to the main owner."""
+        card.setdefault("audience", card_audience.RULE_AUDIENCES.get(rule_id, card_audience.OWNERS))
+        if card["audience"] == card_audience.PERSON and "audience_user_id" not in card:
+            people = frame.account_people or {}
+            whose = "primary_owner" if rule_id == "cross_surface_continuity" else "google"
+            card["audience_user_id"] = people.get(whose)
+
+    def _log_views(self, cards, frame):
+        """Log what each person and a shared screen would see, whenever it changes, so personal
+        views can be checked against real days before ALFR3D_CARD_VIEWS turns them on. Rule ids
+        only. Never raises."""
+        try:
+            viewers = {"a shared screen": card_audience.SHARED_SCREEN}
+            for p in frame.person_presence or ():
+                viewers[p["username"]] = card_audience.viewer_for(p["user_id"], p["user_type"])
+            views = {
+                name: [card["rule_id"] for card in card_audience.personal_view(cards, viewer)]
+                for name, viewer in viewers.items()
+            }
+            before = getattr(self, "_logged_views", {})
+            for name, rules in views.items():
+                if before.get(name) != rules:
+                    logger.info(f"Card view for {name}: {', '.join(rules) or 'nothing'}")
+            self._logged_views = views
+        except Exception as e:
+            logger.error(f"Card view log failed: {e}")
 
     def _run_shadow(self, frame, legacy_cards):
         """LF-4: score the learners that will replace the legacy rules beside them and log the
