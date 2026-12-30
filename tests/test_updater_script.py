@@ -351,7 +351,10 @@ def test_the_release_brings_its_own_updater(install):
 
 def test_a_second_run_leaves_the_first_ones_status_alone(install):
     before = install.status()
-    with open(install.status_dir / "update.lock", "w") as lock:
+    lock_file = install.status_dir / "update.lock"
+    if not lock_file.exists():
+        lock_file.touch()
+    with open(lock_file) as lock:  # read-only: an earlier run made it as the container's root
         fcntl.flock(lock, fcntl.LOCK_EX)
         code, status = install.update("v1.0.0")
 
