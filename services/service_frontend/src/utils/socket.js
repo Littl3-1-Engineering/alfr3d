@@ -1,4 +1,10 @@
 import { WS_BASE_URL } from '../config';
+import * as authStore from './authStore';
+import { isSharedScreen } from './sharedScreen';
+
+// A browser can't set headers on a WebSocket, so the token travels as a second subprotocol. The
+// backend (service_api/auth/read_gate.py) echoes back only this marker.
+const BEARER_PROTOCOL = 'alfr3d.bearer';
 
 const DEV = import.meta.env.DEV;
 
@@ -16,16 +22,35 @@ class SocketClient {
     this.maxReconnectAttempts = 5;
     this.reconnectDelay = 1000;
     this.isConnected = false;
+    this.wanted = false;
+    this.reconnectTimer = null;
+    this.signedIn = false;
+    authStore.subscribe(() => this.onAuthChange());
+  }
+
+  /** Signing in opens a socket the anonymous attempts couldn't; signing out drops it. */
+  onAuthChange() {
+    const signedIn = authStore.getAccessToken() !== null;
+    if (signedIn === this.signedIn) return;
+    this.signedIn = signedIn;
+    if (!this.wanted) return;
+    this.reconnectAttempts = 0;
+    if (signedIn) this.connect();
+    else this.socket?.close();
   }
 
   connect() {
-    const wsUrl = WS_BASE_URL.replace(/^http/, 'ws') + '/ws';
+    this.wanted = true;
+    clearTimeout(this.reconnectTimer);
+    const wsUrl = WS_BASE_URL.replace(/^http/, 'ws') + '/ws' + (isSharedScreen() ? '?screen=shared' : '');
     logger.log('Connecting to WebSocket:', wsUrl);
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
       logger.log('WebSocket already connected');
       return;
     }
-    this.socket = new WebSocket(wsUrl);
+    const token = authStore.getAccessToken();
+    const ws = token ? new WebSocket(wsUrl, [BEARER_PROTOCOL, token]) : new WebSocket(wsUrl);
+    this.socket = ws;
 
     this.socket.onopen = () => {
       logger.log('WebSocket connected');
@@ -34,6 +59,8 @@ class SocketClient {
     };
 
     this.socket.onclose = () => {
+      // Replaced by a newer socket (signed in while an anonymous attempt was still pending).
+      if (this.socket && this.socket !== ws) return;
       logger.log('WebSocket disconnected');
       this.isConnected = false;
       this.attemptReconnect();
@@ -56,10 +83,10 @@ class SocketClient {
   }
 
   attemptReconnect() {
-    if (this.reconnectAttempts < this.maxReconnectAttempts) {
+    if (this.wanted && this.reconnectAttempts < this.maxReconnectAttempts) {
       this.reconnectAttempts++;
       logger.log(`Attempting to reconnect (${this.reconnectAttempts}/${this.maxReconnectAttempts})...`);
-      setTimeout(() => this.connect(), this.reconnectDelay);
+      this.reconnectTimer = setTimeout(() => this.connect(), this.reconnectDelay);
     }
   }
 
@@ -84,6 +111,8 @@ class SocketClient {
   }
 
   close() {
+    this.wanted = false;
+    clearTimeout(this.reconnectTimer);
     if (this.socket) {
       this.socket.close();
       this.socket = null;

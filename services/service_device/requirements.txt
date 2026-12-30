@@ -1,10 +1,10 @@
 kafka-python-ng==2.2.3
 pymysql==1.2.4
 DBUtils==3.2.0
-cryptography==50.0.2
+cryptography==51.0.1
 google-auth
 requests==2.34.2
 aioesphomeapi==46.35.1
-zeroconf==0.154.0
+zeroconf==0.154.1
 dnspython==2.9.2
-redis[hiredis]>=8.1.0
+redis[hiredis]>=8.2.1

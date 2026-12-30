@@ -1,0 +1,204 @@
+/* Health map (SystemMap.jsx). Colours come only from the theme tokens, so all themes apply. */
+
+.hm {
+  --wire: 26px;
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  font-family: 'Exo 2', sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--theme-text-secondary);
+  margin-bottom: 3.5rem;
+}
+.hm h3, .hm h4, .hm h5, .hm-box-name, .hm-vital-value { color: var(--theme-text-primary); }
+.hm h3 { font: 600 19px/1.2 'Rajdhani', sans-serif; }
+.hm h4, .hm h5 { font: 500 13px/1.3 'Exo 2', sans-serif; color: var(--theme-text-secondary); }
+.hm h5 { margin: 14px 0 4px; }
+.hm button { font: inherit; text-align: left; cursor: pointer; }
+.hm button:focus-visible { outline: 2px solid var(--theme-primary); outline-offset: 2px; }
+.hm-empty { padding: 14px 0; font: 400 14px/1.5 'Exo 2', sans-serif; }
+.hm-sub, .hm-hint, .hm-box-idle { font-size: 13px; }
+.hm-hint { max-width: 44ch; }
+
+/* --- Status colour: used only for marks, wires and trouble outlines --- */
+.hm-mark { flex: none; color: var(--theme-text-tertiary); }
+.hm-is-ok { color: var(--theme-success); }
+.hm-is-warn { color: var(--theme-warning); }
+.hm-is-critical { color: var(--theme-error); }
+.hm-is-info { color: var(--theme-primary); }
+
+/* --- Layout: the map, and one rail that holds either the verdict or the selection --- */
+.hm-map { min-width: 0; }
+.hm-rail { order: -1; padding-bottom: 20px; }
+/* Narrow: details open as a sheet along the bottom, so the map stays where it was. */
+.hm-rail-open {
+  order: 1; position: sticky; bottom: var(--app-bottom-nav, 0px); z-index: 5; max-height: 60vh; overflow-y: auto; margin: 12px -8px 0; padding: 14px;
+  background: var(--theme-background-secondary); border-top: 2px solid var(--theme-primary);
+}
+@container (min-width: 900px) {
+  .hm-map { margin-right: 316px; }
+  .hm-rail {
+    position: absolute; top: 0; right: 0; bottom: 0; width: 292px;
+    max-height: none; margin: 0; padding: 0 0 0 20px; overflow: visible;
+    background: none; border: 0; border-left: 1px solid var(--theme-tactical-border);
+  }
+  .hm-rail-body { position: sticky; top: 84px; max-height: calc(100vh - 100px); padding: 4px 6px 4px 4px; overflow-y: auto; }
+}
+
+/* --- Nodes --- */
+.hm-node {
+  display: flex; flex-direction: column; width: 100%; min-width: 0; padding: 8px 10px;
+  background: var(--theme-tactical-panel); border: 1px solid var(--theme-tactical-border);
+  transition: opacity 160ms ease-out, border-color 160ms ease-out;
+}
+.hm-node:hover { border-color: var(--theme-text-tertiary); }
+.hm-node-warn { border-color: var(--theme-warning); }
+.hm-node-critical { border-color: var(--theme-error); box-shadow: inset 0 0 0 1px var(--theme-error); }
+.hm-related { border-color: var(--theme-primary); }
+.hm-node[aria-pressed='true'] { border-color: var(--theme-primary); box-shadow: inset 0 0 0 1px var(--theme-primary); }
+.hm-dim { opacity: 0.35; }
+.hm-box-name { display: flex; align-items: center; gap: 7px; font-weight: 500; line-height: 1.25; }
+
+/* --- Zones above and below the machine, wired to its edge --- */
+.hm-zone > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
+.hm-cloud > header { margin-bottom: 10px; }
+.hm-home > header { margin-top: 10px; }
+.hm-row { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: 8px; }
+.hm-wired { position: relative; display: flex; }
+.hm-cloud .hm-wired { padding-bottom: var(--wire); }
+.hm-home .hm-wired { padding-top: var(--wire); }
+.hm-wired::before {
+  content: ''; position: absolute; left: 50%; height: var(--wire); border-left: 2px solid var(--theme-text-tertiary);
+}
+/* The socket where a wire meets the machine. */
+.hm-wired::after {
+  content: ''; position: absolute; left: calc(50% - 8px); width: 18px; height: 5px;
+  background: var(--theme-text-tertiary); z-index: 1;
+}
+.hm-cloud .hm-wired::before { bottom: 0; }
+.hm-cloud .hm-wired::after { bottom: -4px; }
+.hm-home .hm-wired::before { top: 0; }
+.hm-home .hm-wired::after { top: -4px; }
+/* A broken connection is drawn broken: the wire stops short of the machine. */
+.hm-wire-error::before { border-left-style: dotted; border-color: var(--theme-warning); height: 12px; }
+.hm-home .hm-wire-error::before { top: calc(var(--wire) - 12px); }
+.hm-cloud .hm-wire-error::before { bottom: calc(var(--wire) - 12px); }
+.hm-wire-unknown::before, .hm-wire-cloud:not(.hm-wire-error)::before { border-left-style: dashed; }
+.hm-wired:has(.hm-dim)::before, .hm-wired:has(.hm-dim)::after { opacity: 0.35; }
+.hm-wired:has(.hm-related, [aria-pressed='true'])::after { background: var(--theme-primary); }
+.hm-wired:has(.hm-related, [aria-pressed='true']):not(.hm-wire-error)::before { border-color: var(--theme-primary); }
+.hm-cloud-node { border-radius: 14px; }
+.hm-cloud-state { display: flex; align-items: center; gap: 6px; }
+.hm-cloud .hm-node { justify-content: space-between; }
+@container (max-width: 1100px) { .hm-cloud .hm-node { padding-inline: 8px; font-size: 13px; } }
+
+.hm-devices { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; }
+.hm-device {
+  display: grid; place-items: center; width: 25px; height: 25px;
+  color: var(--theme-text-primary); background: var(--theme-background-tertiary);
+}
+.hm-device-offline { color: var(--theme-warning); background: none; outline: 1.5px dashed var(--theme-warning); outline-offset: -1.5px; }
+.hm-device-away { color: var(--theme-text-tertiary); background: none; outline: 1px solid var(--theme-tactical-border); outline-offset: -1px; }
+.hm-device-unknown { color: var(--theme-text-tertiary); background: none; outline: 1px dashed var(--theme-text-tertiary); outline-offset: -1px; }
+
+/* --- The machine --- */
+.hm-host { padding: 14px; background: var(--theme-background); border: 2px solid var(--theme-text-tertiary); border-radius: 8px; }
+.hm-host .hm-node { border-radius: 3px; }
+.hm-host-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-bottom: 12px; }
+.hm .hm-host-head h3 { font-size: 24px; }
+
+.hm-vitals { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.hm-vital { grid-column: span 2; }
+.hm-vital-wide { grid-column: span 3; }
+.hm-vital-title, .hm-pair { width: 100%; }
+.hm-vital-title { font-size: 13px; }
+.hm-vital-second { margin-top: 6px; }
+.hm-vital-value { font: 600 26px/1.15 'Rajdhani', sans-serif; font-variant-numeric: tabular-nums; }
+.hm-vital-art { display: flex; width: 100%; align-items: center; height: 36px; }
+.hm-vital-note { font-size: 13px; }
+
+.hm-pair { display: grid; grid-template-columns: 38px 1fr 74px; align-items: center; gap: 8px; font-size: 13px; }
+.hm-pair > :last-child { text-align: right; color: var(--theme-text-primary); font-variant-numeric: tabular-nums; }
+.hm-upkeep { display: grid; width: 100%; gap: 3px; margin-top: 4px; font-size: 13px; }
+.hm-upkeep > span { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 8px; }
+.hm-upkeep > span > :last-child { color: var(--theme-text-primary); text-align: right; }
+
+.hm-containers { display: flex; flex-wrap: wrap; gap: 12px 8px; margin-top: 14px; }
+.hm-group { display: flex; flex-direction: column; flex: var(--count) 1 calc(var(--count) * 112px); min-width: 0; }
+.hm-group h4 { margin-bottom: 4px; }
+.hm-group > div { flex: 1; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: 8px; }
+.hm-box { padding: 8px; }
+.hm-box .hm-box-name { flex: 1; align-items: flex-start; margin-bottom: 6px; }
+.hm-box .hm-mark { margin-top: 3px; }
+.hm-box-row { display: grid; grid-template-columns: 27px minmax(8px, 1fr) auto; align-items: center; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.hm-box-row > :last-child { color: var(--theme-text-primary); }
+
+/* --- Meters and trends --- */
+.hm-meter { display: block; width: 100%; height: 4px; background: var(--theme-background-tertiary); }
+.hm-meter > span { display: block; height: 100%; min-width: 1px; background: var(--theme-primary); transition: width 400ms ease-out; }
+.hm-meter-warn > span { background: var(--theme-warning); }
+.hm-meter-critical > span { background: var(--theme-error); }
+.hm-vital .hm-meter, .hm-disk .hm-meter { height: 8px; }
+
+.hm-trend { position: relative; display: block; width: 100%; }
+.hm-trend svg { display: block; width: 100%; height: 100%; }
+.hm-trend path { vector-effect: non-scaling-stroke; }
+.hm-trend-base { stroke: var(--theme-tactical-border); }
+.hm-trend-line { fill: none; stroke: var(--theme-primary); stroke-width: 1.75; stroke-linejoin: round; }
+.hm-trend-fill { fill: var(--theme-primary); opacity: 0.12; }
+.hm-trend-cursor { stroke: var(--theme-text-primary); }
+.hm-trend-tip {
+  position: absolute; bottom: calc(100% + 2px); display: flex; gap: 8px; padding: 2px 8px; white-space: nowrap;
+  font-size: 12px; background: var(--theme-background-tertiary); pointer-events: none;
+}
+.hm-trend-tip b { color: var(--theme-text-primary); font-weight: 600; }
+
+/* --- Rail --- */
+.hm-verdict { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.hm .hm-verdict h3 { font-size: 23px; }
+.hm-findings { display: grid; gap: 2px; margin: 0 -8px; }
+.hm-findings button { display: grid; grid-template-columns: 14px 1fr; gap: 10px; width: 100%; padding: 8px; }
+.hm-findings button:hover { background: var(--theme-background-tertiary); }
+.hm-findings .hm-mark, .hm-callout .hm-mark { margin-top: 3px; }
+.hm-findings b, .hm-callout b { display: block; color: var(--theme-text-primary); font-weight: 600; }
+.hm-stale { margin-bottom: 14px; color: var(--theme-warning); }
+.hm-close { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; color: var(--theme-primary); }
+.hm .hm-details-title { font-size: 23px; }
+.hm-callout { display: grid; grid-template-columns: 14px 1fr; gap: 10px; margin: 10px 0; }
+
+.hm-facts { margin: 10px 0; }
+.hm-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-bottom: 1px solid var(--theme-tactical-border); }
+.hm-facts dt { flex: none; }
+.hm-facts dd { margin: 0; color: var(--theme-text-primary); text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.hm-list { margin: 8px 0; }
+.hm-list li { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 8px; padding: 3px 0; }
+.hm-list li > :nth-child(2) { color: var(--theme-text-primary); overflow-wrap: anywhere; }
+.hm-chart { margin: 14px 0; }
+.hm-chart figcaption { margin-bottom: 4px; font-size: 13px; }
+.hm-axis { display: flex; justify-content: space-between; margin-top: 3px; font-size: 12px; }
+.hm-cores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 14px 0; }
+.hm-cores h5 { grid-column: 1 / -1; margin: 0; }
+.hm-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.hm-links h5 { width: 100%; margin: 0; }
+.hm-links button { padding: 3px 9px; color: var(--theme-text-primary); border: 1px solid var(--theme-tactical-border); }
+.hm-links button:hover { border-color: var(--theme-primary); }
+
+/* --- Narrow: rows wrap, so a wire could cross another node; the wires go and marks remain --- */
+@container (max-width: 640px) {
+  .hm-row, .hm-group > div { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+  .hm-home .hm-row { grid-template-columns: 1fr; }
+  .hm-cloud .hm-wired { padding-bottom: 0; }
+  .hm-home .hm-wired { padding-top: 0; }
+  .hm-wired::before, .hm-wired::after { display: none; }
+  .hm-cloud { margin-bottom: 12px; }
+  .hm-home { margin-top: 12px; }
+  .hm-group { flex-basis: 100%; }
+  .hm-vital { grid-column: span 3; }
+  .hm-vital:nth-child(3), .hm-vital-wide { grid-column: span 6; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-node, .hm-meter > span { transition: none; }
+}

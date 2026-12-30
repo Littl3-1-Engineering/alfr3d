@@ -151,17 +151,25 @@
    "sha": "sha256:825ab2e2b11c095d",
    "signature": "(self, moment)"
   },
+  "_card_hidden_for": {
+   "sha": "sha256:ccfb66f34564a3a4",
+   "signature": "(self, rule_id, subject_key)"
+  },
   "_card_subject_key": {
    "sha": "sha256:2477482855117766",
    "signature": "(rule_id, card)"
   },
-  "_card_suppression_reason": {
-   "sha": "sha256:6a898ae2f6e8748c",
-   "signature": "(self, rule_id, subject_key)"
+  "_card_worn_out_for": {
+   "sha": "sha256:45c95cb2175a068b",
+   "signature": "(cursor, rule_id, subject_key)"
   },
   "_fresh_attention_deviation": {
-   "sha": "sha256:74e7775fdd9b5f5e",
-   "signature": "(self, frame, series)"
+   "sha": "sha256:4a1899384e8e56a0",
+   "signature": "(self, frame, series, snapshot)"
+  },
+  "_log_views": {
+   "sha": "sha256:1c273fd693c52d5b",
+   "signature": "(self, cards, frame)"
   },
   "_media_dwell_fraction": {
    "sha": "sha256:c62128e99e46c73c",
@@ -195,16 +203,20 @@
    "sha": "sha256:a4b817d03277ca9c",
    "signature": "(self, frame, legacy_cards)"
   },
+  "_stamp_audience": {
+   "sha": "sha256:7a01373841f6b5d3",
+   "signature": "(rule_id, card, frame)"
+  },
   "_write_now_playing_config": {
    "sha": "sha256:fcd83509472642f7",
    "signature": "(self, state)"
   },
   "build_context_frame": {
-   "sha": "sha256:2316e6a2c7e10e8d",
+   "sha": "sha256:e9a04fb127ef22cf",
    "signature": "(self)"
   },
   "check_attention_focus": {
-   "sha": "sha256:667ce2e037334c04",
+   "sha": "sha256:0c41de7e4a7bdb86",
    "signature": "(self, frame)"
   },
   "check_backup_health": {
@@ -220,7 +232,7 @@
    "signature": "(self, frame)"
   },
   "check_cross_surface_continuity": {
-   "sha": "sha256:03e27c6b860b602e",
+   "sha": "sha256:d553fec258f9f444",
    "signature": "(self, frame)"
   },
   "check_departure_anomaly": {
@@ -256,7 +268,7 @@
    "signature": "(self, frame)"
   },
   "check_guest_overstay_advisory": {
-   "sha": "sha256:ae9e656011a73ea3",
+   "sha": "sha256:8b4454717a8e3e78",
    "signature": "(self, frame)"
   },
   "check_household_composition": {
@@ -288,7 +300,7 @@
    "signature": "(self, frame)"
   },
   "check_rhythm_break_anomaly": {
-   "sha": "sha256:4ac21ed80858b60f",
+   "sha": "sha256:bafb50b0977b35c8",
    "signature": "(self, frame)"
   },
   "check_situational_awareness": {
@@ -316,11 +328,11 @@
    "signature": "(self, frame)"
   },
   "check_wind_down_signal": {
-   "sha": "sha256:d501bf8bf292a71d",
+   "sha": "sha256:9a2abdbca7d37312",
    "signature": "(self, frame)"
   },
   "decide_displays": {
-   "sha": "sha256:151ac0b41c005473",
+   "sha": "sha256:8749f912ca9298d5",
    "signature": "(self)"
   },
   "publish_sa": {

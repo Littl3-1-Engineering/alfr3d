@@ -89,14 +89,10 @@ def test_password_hash_fits_the_password_hash_column_and_uses_pbkdf2():
 
 
 def test_password_verify_accepts_pre_existing_werkzeug_hash():
-    """user id=1's seeded hash format -- confirms we didn't silently pick an incompatible
-    hashing scheme (see setup/createTables.sql's seed row and migration_022's data fix)."""
-    # seeded hash from createTables.sql, not a live credential
-    prefix = "pbkdf2:sha256:260000$EVLamhqzR2ib572V$"
-    digest = "29ecaf8e9ef809496eebf2cc1dafc1c865e0efa0184a89dcca63492ced5290bf"  # pragma: allowlist secret  # noqa: E501
-    seeded_hash = prefix + digest
-    # We don't know the real plaintext password, but a wrong guess must cleanly return False,
-    # not raise -- that's the actual risk with a hand-seeded hash of unknown provenance.
+    """Accounts hashed before this module existed carry werkzeug's 260,000-iteration format --
+    confirms we didn't silently pick an incompatible hashing scheme."""
+    seeded_hash = "pbkdf2:sha256:260000$" + "a" * 16 + "$" + "0" * 64
+    # A wrong guess must cleanly return False, not raise.
     assert password_utils.verify_password("definitely-not-it", seeded_hash) is False
 
 
@@ -318,7 +314,7 @@ def test_claim_account_sets_password_and_issues_tokens_for_unclaimed_user():
             result = asyncio.run(
                 routes.claim_account(
                     ClaimAccountRequest(
-                        username="unknown", password="newpassword123"  # pragma: allowlist secret
+                        username="sam", password="newpassword123"  # pragma: allowlist secret
                     ),
                     _mock_request(),
                 )
@@ -334,13 +330,31 @@ def test_claim_account_sets_password_and_issues_tokens_for_unclaimed_user():
 # --- setup_status / bootstrap (first-run onboarding) ------------------------------------------
 
 
+@pytest.mark.parametrize("username", ["unknown", "Unknown", "alfr3d"])
+def test_claim_account_refuses_placeholder_rows(username):
+    mock_db = MagicMock()
+    mock_db.cursor.return_value.fetchone.return_value = (2, "", "guest")
+    with patch.object(routes, "db_connection") as mock_conn:
+        mock_conn.return_value.__enter__.return_value = mock_db
+        with pytest.raises(HTTPException) as exc_info:
+            asyncio.run(
+                routes.claim_account(
+                    ClaimAccountRequest(
+                        username=username, password="newpassword123"  # pragma: allowlist secret
+                    ),
+                    _mock_request(),
+                )
+            )
+    assert exc_info.value.status_code == 400
+
+
 def test_setup_status_reports_empty():
     mock_db = MagicMock()
     mock_db.cursor.return_value.fetchone.side_effect = [(0,)]
     with patch.object(routes, "db_connection") as mock_conn:
         mock_conn.return_value.__enter__.return_value = mock_db
         result = asyncio.run(routes.setup_status())
-    assert result == {"state": "empty", "claimable_users": []}
+    assert result == {"state": "empty", "claimable_users": [], "open_reads": False}
 
 
 def test_setup_status_reports_claimed_and_omits_list():
@@ -349,7 +363,7 @@ def test_setup_status_reports_claimed_and_omits_list():
     with patch.object(routes, "db_connection") as mock_conn:
         mock_conn.return_value.__enter__.return_value = mock_db
         result = asyncio.run(routes.setup_status())
-    assert result == {"state": "claimed", "claimable_users": []}
+    assert result == {"state": "claimed", "claimable_users": [], "open_reads": False}
 
 
 def test_setup_status_reports_unclaimed_and_lists_claimable_users():
@@ -357,7 +371,7 @@ def test_setup_status_reports_unclaimed_and_lists_claimable_users():
     mock_db.cursor.return_value.fetchone.side_effect = [(2,), (0,)]
     mock_db.cursor.return_value.fetchall.return_value = [
         (1, "athos", "technoking"),
-        (2, "unknown", "guest"),
+        (3, "sam", "resident"),
     ]
     with patch.object(routes, "db_connection") as mock_conn:
         mock_conn.return_value.__enter__.return_value = mock_db
@@ -366,8 +380,9 @@ def test_setup_status_reports_unclaimed_and_lists_claimable_users():
         "state": "unclaimed",
         "claimable_users": [
             {"id": 1, "username": "athos", "type": "technoking"},
-            {"id": 2, "username": "unknown", "type": "guest"},
+            {"id": 3, "username": "sam", "type": "resident"},
         ],
+        "open_reads": False,
     }
 
 

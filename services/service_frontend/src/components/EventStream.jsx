@@ -4,6 +4,7 @@ import { API_BASE_URL } from '../config';
 import { formatLocalTime } from '../utils/timeUtils';
 import socket from '../utils/socket';
 import HudRing from './HudRing';
+import { apiFetch } from '../utils/apiClient';
 
 const EventStream = () => {
   const [displayedEvents, setDisplayedEvents] = useState([]);
@@ -11,7 +12,7 @@ const EventStream = () => {
   useEffect(() => {
     const fetchEvents = async () => {
       try {
-        const response = await fetch(API_BASE_URL + '/api/events');
+        const response = await apiFetch(API_BASE_URL + '/api/events');
         if (response.ok) {
           const events = await response.json();
           const latestEvents = events.reverse().slice(0, 4);
