@@ -30,6 +30,9 @@ from dependencies import (  # noqa: E402
     _fetch_users,
     _fetch_devices,
 )
+import card_views  # noqa: E402
+from auth.read_gate import ReadGateMiddleware, websocket_auth  # noqa: E402
+from auth.seed_check import warn_if_seeded_password  # noqa: E402
 from routes.users import router as users_router  # noqa: E402
 from routes.devices import router as devices_router  # noqa: E402
 from routes.kanji import router as kanji_router  # noqa: E402
@@ -48,6 +51,7 @@ from routes.system import (  # noqa: E402
     router as system_router,
     broadcast_update_status,
 )
+from routes.system_health import router as system_health_router, sample_host  # noqa: E402
 from routes.music import router as music_router  # noqa: E402
 from routes.context import router as context_router  # noqa: E402
 from routes.tls import router as tls_router  # noqa: E402
@@ -211,7 +215,8 @@ async def consume_events():
                     recent_events.append(data)
                 recent_events[:] = recent_events[-20:]
                 logger.info(f"Received events: {data}")
-                await manager.broadcast("events", recent_events)
+                events = list(recent_events)
+                await manager.broadcast_views("events", lambda v: card_views.events_for(events, v))
                 publish_events(events_to_send)
                 await _persist_household_events(events_to_send)
             except jsonutil.JSONDecodeError as e:
@@ -245,7 +250,10 @@ async def consume_sa():
                 else:
                     recent_sa.append(data)
                 logger.info(f"Received SA: {data}")
-                await manager.broadcast("situational_awareness", recent_sa)
+                cards = list(recent_sa)
+                await manager.broadcast_views(
+                    "situational_awareness", lambda v: card_views.cards_for(cards, v)
+                )
             except jsonutil.JSONDecodeError as e:
                 logger.error(f"Error processing SA message: {str(e)}")
             except Exception as e:
@@ -283,9 +291,14 @@ async def lifespan(app: FastAPI):
         )
     except Exception as e:
         logger.error(f"stream_url backfill failed: {e}")
+    try:
+        await asyncio.get_event_loop().run_in_executor(None, warn_if_seeded_password, db_connection)
+    except Exception as e:
+        logger.error(f"seeded password check failed: {e}")
     asyncio.create_task(consume_events())
     asyncio.create_task(consume_sa())
     asyncio.create_task(collect_container_metrics())
+    asyncio.create_task(sample_host())
     asyncio.create_task(broadcast_users())
     asyncio.create_task(broadcast_devices())
     asyncio.create_task(broadcast_iot_devices())
@@ -297,6 +310,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ALFR3D API", lifespan=lifespan)
 
+# Added before CORS so CORS stays outermost: a 401 still carries its headers.
+app.add_middleware(ReadGateMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -323,6 +338,7 @@ app.include_router(iot_router)
 app.include_router(stream_router)
 app.include_router(health_router)
 app.include_router(system_router)
+app.include_router(system_health_router)
 app.include_router(music_router)
 app.include_router(context_router)
 app.include_router(tls_router)
@@ -330,7 +346,11 @@ app.include_router(tls_router)
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    await manager.connect(websocket)
+    allowed, subprotocol, viewer = websocket_auth(websocket)
+    if not allowed:
+        await websocket.close(code=1008)
+        return
+    await manager.connect(websocket, subprotocol, viewer)
     try:
         while True:
             _ = await websocket.receive_text()

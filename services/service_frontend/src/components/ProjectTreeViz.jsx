@@ -3,6 +3,7 @@ import * as d3 from 'd3';
 import socket from '../utils/socket';
 import { boot } from '../utils/themes';
 import HudLoading from './HudLoading';
+import { apiFetch } from '../utils/apiClient';
 
 const MAX_VISIBLE_NODES = 200;
 const TICK_THROTTLE_MS = 33;
@@ -21,7 +22,7 @@ const ProjectTreeViz = () => {
   const renderTreeRef = useRef(null);
 
   useEffect(() => {
-    fetch('/api/project-tree')
+    apiFetch('/api/project-tree')
       .then(res => res.ok ? res.json() : null)
       .then(data => data && setTreeData(data))
       .catch(err => console.error('Failed to fetch project tree:', err));
@@ -39,7 +40,7 @@ const ProjectTreeViz = () => {
       return expandCacheRef.current.get(path);
     }
     try {
-      const res = await fetch(`/api/project-tree/expand?path=${encodeURIComponent(path)}`);
+      const res = await apiFetch(`/api/project-tree/expand?path=${encodeURIComponent(path)}`);
       const data = await res.json();
       expandCacheRef.current.set(path, data);
       return data;
