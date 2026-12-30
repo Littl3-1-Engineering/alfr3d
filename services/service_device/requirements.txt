@@ -4,7 +4,7 @@ DBUtils==3.2.0
 cryptography==51.0.1
 google-auth
 requests==2.34.2
-aioesphomeapi==46.30.1
+aioesphomeapi==46.35.1
 zeroconf==0.154.1
 dnspython==2.9.2
 redis[hiredis]>=8.2.1
