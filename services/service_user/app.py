@@ -578,6 +578,64 @@ def refresh_all():
     return True
 
 
+def connect_consumer():
+    """Joins the "user" topic as a named group, so Kafka remembers how far this service has read.
+
+    Without a group every restart reread the whole topic: thousands of refreshes, and any old
+    "create" or "delete" carried out again. A message sent while the service is down is still
+    delivered when it comes back. "latest" only decides where a group with no saved position starts.
+    """
+    return KafkaConsumer(
+        "user",
+        bootstrap_servers=get_kafka_url(),
+        group_id="user-service",
+        auto_offset_reset="latest",
+        enable_auto_commit=False,
+    )
+
+
+def handle_messages(messages):
+    """Carries out one poll's messages in order. A refresh recomputes everybody from the current
+    data, so any number of them in one batch is one refresh, done last. Returns False on exit."""
+    refresh = False
+    keep_running = True
+    for message in messages:
+        if message.value is None:
+            continue
+        value = message.value.decode("utf-8", "replace")
+        if value == "alfr3d-user.exit":
+            logger.info("Received exit request. Stopping service.")
+            keep_running = False
+            break
+        if value == "refresh-all":
+            refresh = True
+        key = message.key.decode("utf-8", "replace") if message.key else None
+        if key in ("create", "delete"):
+            usr = User()
+            usr.name = value
+            if key == "create":
+                usr.create()
+            else:
+                usr.delete()
+    if refresh:
+        refresh_all()
+    return keep_running
+
+
+def run_once(consumer):
+    """One poll. The position is saved only after the work is done, so a crash repeats the batch
+    rather than losing it. Returns False when asked to exit."""
+    messages = [m for batch in consumer.poll(timeout_ms=1000).values() for m in batch]
+    if not messages:
+        return True
+    keep_running = handle_messages(messages)
+    try:
+        consumer.commit()
+    except KafkaError as e:
+        logger.warning(f"Could not save the position in the user topic: {e}")
+    return keep_running
+
+
 if __name__ == "__main__":
     # get all instructions from Kafka
     logger.info("Starting Alfr3d's user service")
@@ -590,9 +648,7 @@ if __name__ == "__main__":
     while consumer is None and not shutdown_event.is_set():
         heartbeat.touch(HEARTBEAT_PATH)
         try:
-            consumer = KafkaConsumer(
-                "user", bootstrap_servers=get_kafka_url(), auto_offset_reset="earliest"
-            )
+            consumer = connect_consumer()
             logger.info("Connected to Kafka user topic")
         except Exception:
             retry_count += 1
@@ -606,23 +662,6 @@ if __name__ == "__main__":
 
     while not shutdown_event.is_set():
         heartbeat.touch(HEARTBEAT_PATH)
-        messages = consumer.poll(timeout_ms=1000)
-        for topic_partition, msgs in messages.items():
-            for message in msgs:
-                msg_value = message.value.decode("utf-8")
-                if msg_value == "alfr3d-user.exit":
-                    logger.info("Received exit request. Stopping service.")
-                    shutdown_event.set()
-                    break
-                if msg_value == "refresh-all":
-                    refresh_all()
-                if message.key:
-                    key = message.key.decode("utf-8")
-                    if key == "create":
-                        usr = User()
-                        usr.name = msg_value
-                        usr.create()
-                    if key == "delete":
-                        usr = User()
-                        usr.name = msg_value
-                        usr.delete()
+        if not run_once(consumer):
+            shutdown_event.set()
+    consumer.close(autocommit=False)

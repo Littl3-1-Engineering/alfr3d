@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API_BASE_URL } from '../config';
 import socket from './socket';
+import { apiFetch } from './apiClient';
 
 // Fallback polling only while the socket isn't connected -- the "update_status" WS channel
 // (service-api re-broadcasting the updater container's status file) is the primary source once
@@ -15,7 +16,7 @@ export const useUpdateStatus = () => {
 
     const fetchStatus = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/api/system/update/status`);
+        const res = await apiFetch(`${API_BASE_URL}/api/system/update/status`);
         if (res.ok && !cancelled) setStatus(await res.json());
       } catch (e) { console.error('update status fetch failed', e); }
     };
