@@ -18,7 +18,7 @@ swallowed, and no result of this module reaches a card.
 import logging
 from datetime import datetime, timedelta
 
-from common.presence_utils import INFRASTRUCTURE_USERNAMES
+from common.presence_utils import INFRASTRUCTURE_USERNAMES, UNCLAIMED_USERNAMES
 from sa import identity, inference_store, layer2
 from sa import presence_bridge, silver
 from sa.learners.base import Inference, utcnow
@@ -309,6 +309,8 @@ class ShadowRunner:
                     frame, db, lambda k, c=column: k == f"attention:{c}",
                     snapshot.get(column, 0), query, lambda _p: (since,),
                 )  # fmt: skip
+            for found in findings:  # whose phone this is about: the card is theirs alone
+                found.evidence = {**(found.evidence or {}), "user_id": snapshot.get("user_id")}
             return findings
         finally:
             db.close()
@@ -464,6 +466,8 @@ class ShadowRunner:
                 continue
             minutes = (now_utc - last_online).total_seconds() / 60.0
             online = state == "online"
+            already = len(findings)
+            personal = owner is not None and owner not in UNCLAIMED_USERNAMES
             found = learner.score(
                 profile,
                 {"online": online, "offline_minutes": None if online else minutes,
@@ -478,6 +482,8 @@ class ShadowRunner:
                 )
                 if found is not None:
                     findings.append(found)
+            for found in findings[already:]:  # decides who may see the card (check_rhythm_break)
+                found.evidence = {**(found.evidence or {}), "personal": personal}
         return findings
 
     def calendar_state(self, frame):

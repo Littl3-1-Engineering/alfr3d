@@ -7,6 +7,7 @@ import { API_BASE_URL } from '../config';
 import { getGravatarUrl } from '../utils/gravatarUtils';
 import { formatCreatedDate } from '../utils/timeUtils';
 import socket from '../utils/socket';
+import { apiFetch } from '../utils/apiClient';
 
 const GuestRoster = ({ initialGuests = null }) => {
   const navigate = useNavigate();
@@ -23,7 +24,7 @@ const GuestRoster = ({ initialGuests = null }) => {
     try {
       setIsLoading(!hasLoadedInitially.current);
       setError(false);
-      const response = await fetch(`${API_BASE_URL}/api/users?online=true`);
+      const response = await apiFetch(`${API_BASE_URL}/api/users?online=true`);
       if (response.ok) {
         const data = await response.json();
         const onlineGuestUsers = filterGuests(data);

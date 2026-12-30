@@ -1,10 +1,10 @@
 """Card suppression (SA-1): the cooldown and repetition checks `decide_displays` applies.
 
 Step 2 of the engine.py split (todo/sa/todo_parallel_capture_track.md, item 4): the constants and
-`_card_suppression_reason` moved verbatim out of engine.py. `SAEngine` inherits the mixin, so
-`engine._card_suppression_reason` and `self._card_suppression_reason` resolve as before; engine
-re-exports the constants. `pymysql` is the shared module object, so tests that patch
-`engine.pymysql.connect` still reach this code.
+the check moved out of engine.py. `SAEngine` inherits the mixin and re-exports the constants. Since
+owner-first cards the answer is per person: `_card_hidden_for` names who has put a card away.
+`pymysql` is the shared module object, so tests that patch `engine.pymysql.connect` still reach
+this code.
 """
 
 import logging
@@ -20,12 +20,11 @@ MYSQL_DB = os.environ.get("MYSQL_NAME")
 MYSQL_USER = os.environ.get("MYSQL_USER")
 MYSQL_PSWD = os.environ.get("MYSQL_PSWD")
 
-# The explicit answers that start a card's cooldown (SA-1); see _card_suppression_reason.
+# The explicit answers that start a card's cooldown (SA-1); see _card_hidden_for.
 CARD_FEEDBACK_ACTIONS = ("dismissed", "acked", "not_useful")
 
-# decide_displays()'s suppression pass looks at up to this many of a card identity's most recent
-# card_interactions rows -- must cover both the cooldown check (just the latest row) and the
-# repetition-damping run-length count below.
+# The repetition check looks at no more than this many of a person's most recent rows for a card
+# identity, so a repetition threshold above it (the default one below) never triggers.
 CARD_SUPPRESSION_HISTORY_LIMIT = 10
 
 # A card identity whose most recent interaction is "dismissed" is suppressed for this many
@@ -54,69 +53,82 @@ CARD_SUPPRESSION_REPETITION_CYCLES_BY_RULE = {}
 
 
 class SuppressionMixin:
-    def _card_suppression_reason(self, rule_id, subject_key):
-        """Return a short reason string to suppress this (rule_id, subject_key) card
-        identity, or None to show it as normal. Reads card_interactions only -- the
-        daemon never writes to it, only consumers report shown/tapped/dismissed/expired
-        (see routes/context.py's POST /api/context/card-interaction); a published card
-        that never made it past a client's own display cap was never actually "shown",
-        and the daemon has no way to know that, so it must not assume otherwise."""
+    def _card_hidden_for(self, rule_id, subject_key):
+        """Ids of the people this (rule_id, subject_key) card identity is put away for, sorted.
+
+        Everyone answers for themselves: a dismissal hides the card on that person's screens and
+        on nobody else's. Reads card_interactions only -- the daemon never writes to it, only
+        consumers report shown/tapped/dismissed/expired (see routes/context.py's
+        POST /api/context/card-interaction); a published card that never made it past a client's
+        own display cap was never actually "shown", and the daemon has no way to know that, so it
+        must not assume otherwise. Rows without a user (written before the API recorded who
+        answered) belong to nobody and hide nothing."""
         db = None
         try:
             db = pymysql.connect(
                 host=MYSQL_DATABASE, user=MYSQL_USER, passwd=MYSQL_PSWD, db=MYSQL_DB
             )
             cursor = db.cursor()
-            # The cooldown comes from the latest feedback or tap, found by its own query. A later
-            # `shown` (a surface that has not got the news yet, or just a refresh) must not cancel
-            # it, and a burst of `shown` rows from two surfaces must not push the feedback row out
-            # of the history window below. Only a later tap, real re-engagement, ends it early.
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            cooldowns = {
+                "not_useful": CARD_SUPPRESSION_NOT_USEFUL_COOLDOWN_MINUTES_BY_RULE.get(
+                    rule_id, CARD_SUPPRESSION_NOT_USEFUL_COOLDOWN_MINUTES
+                )
+            }
+            normal = CARD_SUPPRESSION_COOLDOWN_MINUTES_BY_RULE.get(
+                rule_id, CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES
+            )
+            # The cooldown comes from each person's latest feedback or tap, found by its own query.
+            # A later `shown` (a surface that has not got the news yet, or just a refresh) must not
+            # cancel it. Only a later tap, real re-engagement, ends it early.
             cursor.execute(
-                "SELECT action, occurred_at FROM card_interactions "
-                "WHERE rule_id = %s AND subject_key = %s "
+                "SELECT user_id, action, occurred_at FROM card_interactions "
+                "WHERE rule_id = %s AND subject_key = %s AND occurred_at >= %s "
                 "AND action IN ('dismissed', 'acked', 'not_useful', 'tapped') "
-                "ORDER BY occurred_at DESC, id DESC LIMIT 1",
-                (rule_id, subject_key),
+                "AND user_id IS NOT NULL ORDER BY occurred_at, id",
+                (
+                    rule_id,
+                    subject_key,
+                    now - timedelta(minutes=max(normal, *cooldowns.values())),
+                ),
             )
-            feedback = cursor.fetchall()
-            if feedback and feedback[0][0] in CARD_FEEDBACK_ACTIONS:
-                feedback_action, feedback_at = feedback[0]
-                if feedback_action == "not_useful":
-                    cooldown = CARD_SUPPRESSION_NOT_USEFUL_COOLDOWN_MINUTES_BY_RULE.get(
-                        rule_id, CARD_SUPPRESSION_NOT_USEFUL_COOLDOWN_MINUTES
-                    )
-                else:
-                    cooldown = CARD_SUPPRESSION_COOLDOWN_MINUTES_BY_RULE.get(
-                        rule_id, CARD_SUPPRESSION_DEFAULT_COOLDOWN_MINUTES
-                    )
-                since = datetime.now(timezone.utc) - feedback_at.replace(tzinfo=timezone.utc)
-                if since < timedelta(minutes=cooldown):
-                    return "cooldown"
-
-            cursor.execute(
-                "SELECT action, occurred_at FROM card_interactions "
-                "WHERE rule_id = %s AND subject_key = %s AND action <> 'impression' "
-                "ORDER BY occurred_at DESC LIMIT %s",
-                (rule_id, subject_key, CARD_SUPPRESSION_HISTORY_LIMIT),
-            )
-            rows = cursor.fetchall()
-            if not rows:
-                return None
-
-            run_length = 0
-            for action, _ in rows:
-                if action != "shown":
-                    break
-                run_length += 1
-            threshold = CARD_SUPPRESSION_REPETITION_CYCLES_BY_RULE.get(
-                rule_id, CARD_SUPPRESSION_DEFAULT_REPETITION_CYCLES
-            )
-            if run_length >= threshold:
-                return "repetition"
-            return None
+            latest = {user_id: (action, at) for user_id, action, at in cursor.fetchall()}
+            hidden = {
+                user_id
+                for user_id, (action, at) in latest.items()
+                if action in CARD_FEEDBACK_ACTIONS
+                and now - at < timedelta(minutes=cooldowns.get(action, normal))
+            }
+            return sorted(hidden | self._card_worn_out_for(cursor, rule_id, subject_key))
         except pymysql.Error as e:
             logger.error(f"Card suppression check error: {e}")
-            return None
+            return []
         finally:
             if db:
                 db.close()
+
+    @staticmethod
+    def _card_worn_out_for(cursor, rule_id, subject_key):
+        """Ids of the people shown this card for its repetition threshold of cycles in a row
+        without touching it. A threshold above the history window can never be reached, which is
+        the case for the default one, so the history is only read for a rule that sets its own."""
+        threshold = CARD_SUPPRESSION_REPETITION_CYCLES_BY_RULE.get(
+            rule_id, CARD_SUPPRESSION_DEFAULT_REPETITION_CYCLES
+        )
+        if threshold > CARD_SUPPRESSION_HISTORY_LIMIT:
+            return set()
+        cursor.execute(
+            "SELECT user_id, action FROM (SELECT user_id, action, ROW_NUMBER() OVER "
+            "(PARTITION BY user_id ORDER BY occurred_at DESC, id DESC) AS n "
+            "FROM card_interactions WHERE rule_id = %s AND subject_key = %s "
+            "AND action <> 'impression' AND user_id IS NOT NULL) recent WHERE n <= %s",
+            (rule_id, subject_key, threshold),
+        )
+        actions = {}
+        for user_id, action in cursor.fetchall():
+            actions.setdefault(user_id, []).append(action)
+        return {
+            user_id
+            for user_id, seen in actions.items()
+            if len(seen) >= threshold and set(seen) == {"shown"}
+        }

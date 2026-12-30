@@ -6,6 +6,7 @@ import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
 import { useAuth } from '../utils/useAuth';
 import { useUpdateCheck } from '../utils/useUpdateCheck';
+import SystemMap from './SystemMap';
 import socket from '../utils/socket';
 import { containerStatus } from '../utils/containerStatus';
 
@@ -62,21 +63,21 @@ const System = () => {
 
   const fetchNetwork = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/system/network`);
+      const res = await apiFetch(`${API_BASE_URL}/api/system/network`);
       if (res.ok) setNetwork(await res.json());
     } catch (e) { console.error('network fetch failed', e); }
   };
 
   const fetchDatabase = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/system/database`);
+      const res = await apiFetch(`${API_BASE_URL}/api/system/database`);
       if (res.ok) setDatabase(await res.json());
     } catch (e) { console.error('database fetch failed', e); }
   };
 
   const fetchConfig = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/system/config`);
+      const res = await apiFetch(`${API_BASE_URL}/api/system/config`);
       if (res.ok) {
         const data = await res.json();
         setConfig(data.content);
@@ -86,7 +87,7 @@ const System = () => {
 
   const fetchServices = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/system/services`);
+      const res = await apiFetch(`${API_BASE_URL}/api/system/services`);
       if (res.ok) setServices(await res.json());
     } catch (e) { console.error('services fetch failed', e); }
   };
@@ -161,10 +162,10 @@ const System = () => {
 
       try {
         const [containersRes, eventsRes, iotRes, integrationsRes] = await Promise.allSettled([
-          fetch(`${API_BASE_URL}/api/containers`),
-          fetch(`${API_BASE_URL}/api/events`),
-          fetch(`${API_BASE_URL}/api/iot/status`),
-          fetch(`${API_BASE_URL}/api/integrations/status`),
+          apiFetch(`${API_BASE_URL}/api/containers`),
+          apiFetch(`${API_BASE_URL}/api/events`),
+          apiFetch(`${API_BASE_URL}/api/iot/status`),
+          apiFetch(`${API_BASE_URL}/api/integrations/status`),
         ]);
 
         if (containersRes.status === 'fulfilled' && containersRes.value.ok) {
@@ -245,9 +246,9 @@ const System = () => {
   }, []);
 
   useEffect(() => {
-    if (logEndRef.current) {
-      logEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
+    // Scroll the log box only: scrollIntoView would drag the whole page down to it.
+    const box = logEndRef.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [logs]);
 
   const getTagColor = (tag) => {
@@ -285,7 +286,7 @@ const System = () => {
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-primary mb-6 drop-shadow-lg">System Monitor</h2>
+      <SystemMap />
 
       <div className="space-y-4 mb-8">
         <Section icon={Network} title="Network">
