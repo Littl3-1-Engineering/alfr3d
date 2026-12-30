@@ -27,7 +27,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-import orjson
+from . import jsonutil
 import pymysql
 from aioesphomeapi import APIClient, FanSpeed, LockCommand, MediaPlayerCommand, ReconnectLogic
 from zeroconf import ServiceBrowser, Zeroconf
@@ -531,7 +531,7 @@ def _upsert_node_entities(hostname, device_info, entities, states):
         name = entity.name or entity.object_id or esp_entity_id
         state = states.get(entity.key)
         online = state is not None
-        last_state = orjson.dumps(_entity_last_state(domain, entity, state)).decode("utf-8")
+        last_state = jsonutil.dumps(_entity_last_state(domain, entity, state)).decode("utf-8")
 
         cursor.execute(
             "SELECT id FROM smarthome_devices WHERE source = 'esphome' AND esp_entity_id = %s",
@@ -635,7 +635,7 @@ def _handle_state_push(hostname, entity_map, state):
         return
     esp_entity_id = f"{hostname}:{state.key}"
     domain = _ENTITY_DOMAIN_MAP.get(type(entity).__name__)
-    last_state = orjson.dumps(_entity_last_state(domain, entity, state)).decode("utf-8")
+    last_state = jsonutil.dumps(_entity_last_state(domain, entity, state)).decode("utf-8")
     db = get_connection()
     cursor = db.cursor()
     cursor.execute(

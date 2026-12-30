@@ -36,7 +36,7 @@ import os  # used to allow execution of system level commands
 import sys
 from random import randint  # used for random number generator
 from datetime import datetime, timezone
-import orjson
+from common import jsonutil  # noqa: E402
 import threading
 
 # Third party imports
@@ -142,12 +142,12 @@ def consume_integrations() -> None:
                         for message in messages:
                             logger.info("Polling for integration message")
                             try:
-                                data = orjson.loads(message.value)
+                                data = jsonutil.loads(message.value)
                                 if data.get("type") == "calendar" and data.get("action") == "sync":
                                     calendar_utils.sync_calendar()
                                 elif data.get("type") == "gmail" and data.get("action") == "sync":
                                     gmail_utils.sync_gmail()
-                            except orjson.JSONDecodeError as e:
+                            except jsonutil.JSONDecodeError as e:
                                 logger.error(f"Error processing integration message: {str(e)}")
         except KafkaError as e:
             retry_count += 1
@@ -208,7 +208,7 @@ class MyDaemon:
                 # Quips are already written in character; running them through the
                 # "rephrase this announcement" LLM prompt made it complain about a
                 # missing announcement, so speak them verbatim.
-                p.send("speak", orjson.dumps({"text": quip, "skip_personality": True}))
+                p.send("speak", jsonutil.dumps({"text": quip, "skip_personality": True}))
 
             QUIP_START_TIME = time.time()
             QUIP_WAIT_TIME = randint(10, 50)
@@ -299,7 +299,7 @@ class MyDaemon:
         logger.info("Time for localnet scan")
         p = get_producer()
         if p:
-            p.send("device", orjson.dumps({"action": "scan_net"}))
+            p.send("device", jsonutil.dumps({"action": "scan_net"}))
 
     def check_routines(self):
         logger.info("Routine check")
@@ -385,7 +385,7 @@ def sync_calendar_routine():
     logger.info("Scheduled calendar sync")
     p = get_producer()
     if p:
-        p.send("integrations", orjson.dumps({"type": "calendar", "action": "sync"}))
+        p.send("integrations", jsonutil.dumps({"type": "calendar", "action": "sync"}))
 
 
 def sync_iot_devices():
@@ -396,9 +396,9 @@ def sync_iot_devices():
     logger.info("Scheduled IoT device sync")
     p = get_producer()
     if p:
-        p.send("device", orjson.dumps({"action": "iot_ha_sync"}))
-        p.send("device", orjson.dumps({"action": "iot_st_sync"}))
-        p.send("device", orjson.dumps({"action": "iot_esphome_sync"}))
+        p.send("device", jsonutil.dumps({"action": "iot_ha_sync"}))
+        p.send("device", jsonutil.dumps({"action": "iot_st_sync"}))
+        p.send("device", jsonutil.dumps({"action": "iot_esphome_sync"}))
 
 
 def discover_esphome_devices():
@@ -412,7 +412,7 @@ def discover_esphome_devices():
     logger.info("Scheduled ESPHome discovery")
     p = get_producer()
     if p:
-        p.send("device", orjson.dumps({"action": "iot_esphome_discover"}))
+        p.send("device", jsonutil.dumps({"action": "iot_esphome_discover"}))
 
 
 def play_tune_scheduled():
@@ -480,7 +480,7 @@ def init_daemon():
                 "message": "Set up scheduled routines",
                 "time": datetime.now(timezone.utc).isoformat(),
             }
-            p.send("event-stream", orjson.dumps(event))
+            p.send("event-stream", jsonutil.dumps(event))
         # utilities.createRoutines()
         # Routine flags are reset once per day by run() when the environment's
         # local date rolls over (see MyDaemon.run), not at container UTC midnight.
@@ -521,7 +521,7 @@ def init_daemon():
                 "message": f"System check finished with {faults} faults",
                 "time": datetime.now(timezone.utc).isoformat(),
             }
-            p.send("event-stream", orjson.dumps(event))
+            p.send("event-stream", jsonutil.dumps(event))
 
         # producer.send("speak", b"Total number of faults is "+str(faults))
 
@@ -536,7 +536,7 @@ def init_daemon():
                 "message": "System check finished",
                 "time": datetime.now(timezone.utc).isoformat(),
             }
-            p.send("event-stream", orjson.dumps(event))
+            p.send("event-stream", jsonutil.dumps(event))
 
     return
 

@@ -10,7 +10,7 @@ Assistant ``media_player.play_media`` so the HA entity plays the same context.
 """
 
 import logging
-import orjson
+from . import jsonutil
 import pymysql
 
 from .db_pool import get_connection
@@ -55,7 +55,7 @@ def _get_groups():
         for row in rows:
             entities = row["entities"]
             row["entities"] = (
-                orjson.loads(entities) if isinstance(entities, str) else (entities or [])
+                jsonutil.loads(entities) if isinstance(entities, str) else (entities or [])
             )
         return rows
     except pymysql.Error as e:
@@ -74,7 +74,7 @@ def create_group(name, entities):
         return False, "name and entities are required"
     db = get_connection()
     cursor = db.cursor()
-    payload = orjson.dumps([e for e in entities if e]).decode("utf-8")
+    payload = jsonutil.dumps([e for e in entities if e]).decode("utf-8")
     try:
         cursor.execute(
             "INSERT INTO speaker_groups (name, entities) VALUES (%s, %s) "

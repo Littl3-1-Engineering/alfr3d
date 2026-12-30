@@ -17,7 +17,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-import orjson
+from common import jsonutil  # noqa: E402
 import pymysql
 from sa import focus_utils, routing_utils
 
@@ -343,7 +343,7 @@ class CalendarCards:
                         ),
                         "time": datetime.now(timezone.utc).isoformat(),
                     }
-                    p.send("event-stream", orjson.dumps(event))
+                    p.send("event-stream", jsonutil.dumps(event))
 
                 hint = reco.get("playlist_hint", reco.get("mood", ""))
                 playlist = None
@@ -444,8 +444,9 @@ class CalendarCards:
             return {
                 "mode": "guest_overstay_advisory",
                 "content": (
-                    f"{username} has been staying continuously for {int(days)} day(s) — "
-                    "consider promoting them to resident, or addressing the overstay"
+                    # The guest may read this on a shared screen, so it has to be kind to them.
+                    f"{username} has been staying for {int(days)} days. "
+                    "Time to make them a resident?"
                 ),
                 "priority": 3.15,
                 "entity_name": username,

@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import App from './App'
 import { ThemeProvider } from './utils/ThemeContext'
 import { AuthProvider } from './utils/AuthContext'
@@ -39,10 +39,24 @@ describe('App', () => {
     expect(screen.getByText('Sign In Required')).toBeInTheDocument()
   })
 
-  it('hides the Domain/Matrix nav links when unauthenticated', () => {
+  it('gates Home behind sign-in, unless the backend allows open reads', async () => {
     renderApp()
-    expect(screen.getByRole('link', { name: 'Nexus' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Domain' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Matrix' })).not.toBeInTheDocument()
+    expect(screen.getByText('Sign In Required')).toBeInTheDocument()
+    cleanup()
+
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+      ok: true,
+      status: 200,
+      json: async () => (String(url).includes('setup-status') ? { state: 'claimed', open_reads: true } : []),
+    })))
+    renderApp()
+    await waitFor(() => expect(screen.queryByText('Sign In Required')).not.toBeInTheDocument())
+    vi.unstubAllGlobals()
+  })
+
+  it('shows no menu to somebody who is not signed in', () => {
+    renderApp()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
   })
 })

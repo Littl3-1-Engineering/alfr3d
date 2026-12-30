@@ -26,13 +26,13 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-import orjson
+from common import jsonutil  # noqa: E402
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from common import db_connection, get_day_context
 from common.presence_utils import summarize_online_devices
 from common.day_mood import get_day_mood
-from auth.dependencies import require_permission
+from auth.dependencies import get_viewer, require_permission
 from dependencies import ALFR3D_ENV_NAME, get_producer
 
 logger = logging.getLogger("ApiLog")
@@ -49,7 +49,7 @@ def _upsert_config_json(cursor, key, value_dict):
     """UPDATE-then-INSERT-if-0-rows upsert of a JSON blob into `config`, the same pattern
     spotify_utils.save_spotify_credentials() and alfr3ddaemon._write_now_playing_config() use.
     Factored out here now that this file has two callers."""
-    value = orjson.dumps(value_dict).decode("utf-8")
+    value = jsonutil.dumps(value_dict).decode("utf-8")
     cursor.execute("UPDATE config SET value = %s WHERE name = %s", (value, key))
     if cursor.rowcount == 0:
         cursor.execute("INSERT INTO config (name, value) VALUES (%s, %s)", (key, value))
@@ -162,7 +162,7 @@ def _record_deck_context(cursor, source, device_id, state, observed_at):
 
 @router.post("/context/surface-state")
 async def report_surface_state(
-    data: dict = None, _perm=Depends(require_permission("context", "surface_state"))
+    data: dict = None, user=Depends(require_permission("context", "surface_state"))
 ):
     """Upsert the launcher's currently-active surface into `config`."""
     try:
@@ -171,6 +171,7 @@ async def report_surface_state(
             "active_surface": data.get("active_surface"),
             "terminal_session_active": bool(data.get("terminal_session_active", False)),
             "updated_at": datetime.now(timezone.utc).isoformat(),
+            "user_id": user.id,  # whose phone: the card about it is theirs alone
         }
         with db_connection() as db:
             cursor = db.cursor()
@@ -194,7 +195,7 @@ async def report_surface_state(
 
 @router.post("/context/attention-telemetry")
 async def report_attention_telemetry(
-    data: dict = None, _perm=Depends(require_permission("context", "attention_telemetry"))
+    data: dict = None, user=Depends(require_permission("context", "attention_telemetry"))
 ):
     """Upsert the launcher's most recent attention-telemetry snapshot (unlock count, window
     switch count, per-category dwell time) into `config`, and also append it to
@@ -216,6 +217,7 @@ async def report_attention_telemetry(
             "window_start_ms": window_start_ms,
             "window_end_ms": window_end_ms,
             "reported_at": reported_at.isoformat(),
+            "user_id": user.id,  # whose phone: the cards about it are theirs alone
         }
         with db_connection() as db:
             cursor = db.cursor()
@@ -223,14 +225,15 @@ async def report_attention_telemetry(
             cursor.execute(
                 "INSERT INTO attention_telemetry_history "
                 "(unlock_count, switch_count, dwell_by_category_ms, window_start_ms, "
-                "window_end_ms, reported_at) VALUES (%s, %s, %s, %s, %s, %s)",
+                "window_end_ms, reported_at, user_id) VALUES (%s, %s, %s, %s, %s, %s, %s)",
                 (
                     unlock_count,
                     switch_count,
-                    orjson.dumps(dwell_by_category_ms).decode("utf-8"),
+                    jsonutil.dumps(dwell_by_category_ms).decode("utf-8"),
                     window_start_ms,
                     window_end_ms,
                     reported_at,
+                    user.id,
                 ),
             )
             db.commit()
@@ -561,7 +564,9 @@ def _card_interaction_extras(data, action):
 
 @router.post("/context/card-interaction")
 async def report_card_interaction(
-    data: dict = None, user=Depends(require_permission("context", "card_interaction"))
+    data: dict = None,
+    user=Depends(require_permission("context", "card_interaction")),
+    viewer=Depends(get_viewer),
 ):
     """Record a `card_interactions` row for one situational-awareness card
     (SA-1). Card identity is `(rule_id, subject_key)` -- see
@@ -588,10 +593,14 @@ async def report_card_interaction(
     says nothing about how long a card was actually on screen. The suppression pass in
     service_sa ignores `impression` rows.
 
+    A shared screen cannot answer, whoever is signed in there (403).
+
     Feedback semantics: `acked` is the checkmark ("got it", a mild positive that clears the card),
     `dismissed` is a swipe-away (neutral, "seen, no comment"), `not_useful` is the one clearly
     negative action, with an optional reason in `detail` (see `_NOT_USEFUL_REASONS`).
     """
+    if viewer.shared:
+        raise HTTPException(status_code=403, detail="Cards cannot be answered on a shared screen")
     try:
         data = data or {}
         rule_id = data.get("rule_id")
@@ -735,7 +744,7 @@ def _playback_value():
         row = cursor.fetchone()
     if not row or not row[0]:
         return None
-    return orjson.loads(row[0])
+    return jsonutil.loads(row[0])
 
 
 @router.get("/context/snapshot")
@@ -862,8 +871,8 @@ async def report_device_snapshot(
             cursor.execute("SELECT value FROM config WHERE name = %s", (DEVICE_CONTEXT_CONFIG_KEY,))
             row = cursor.fetchone()
             try:
-                stored = orjson.loads(row[0]) if row and row[0] else {}
-            except orjson.JSONDecodeError:
+                stored = jsonutil.loads(row[0]) if row and row[0] else {}
+            except jsonutil.JSONDecodeError:
                 stored = {}  # a corrupt row is replaced, not propagated
             devices = stored.get("devices")
             if not isinstance(devices, dict):
@@ -1004,7 +1013,9 @@ def _ledger_entry(row):
         "window_days": window,
         "retention_days": retention,
         "privacy": privacy,
-        "readers": orjson.loads(readers) if isinstance(readers, (str, bytes)) else (readers or []),
+        "readers": (
+            jsonutil.loads(readers) if isinstance(readers, (str, bytes)) else (readers or [])
+        ),
         "provenance": provenance,
         "identity": identity,
         "note": note,
@@ -1063,7 +1074,7 @@ _FINDING_STATUSES = ("effect", "insufficient_evidence", "not_tested")
 def _finding(row, effect_nights, nights):
     (target, feature, lag, method, status, reason, n, effect, unit, improvement, p, p_adj,
      fitted_from, fitted_to, evidence) = row  # fmt: skip
-    detail = orjson.loads(evidence) if isinstance(evidence, (str, bytes)) else (evidence or {})
+    detail = jsonutil.loads(evidence) if isinstance(evidence, (str, bytes)) else (evidence or {})
     return {
         "profile": {
             "target": target,
@@ -1183,8 +1194,8 @@ TEACH_ME_MAX_DAYS = 90
 def _json_value(value):
     if isinstance(value, (str, bytes)):
         try:
-            return orjson.loads(value)
-        except orjson.JSONDecodeError:
+            return jsonutil.loads(value)
+        except jsonutil.JSONDecodeError:
             return None
     return value
 
@@ -1284,7 +1295,11 @@ async def get_teach_me(
     i_where, i_params = ["computed_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)"], [days]
     i_where.append("COALESCE(confidence, 0) >= %s")
     i_params.append(min_confidence)
-    for column, value in (("learner", learner), ("subject_type", subject_type), ("signal", signal)):
+    for column, value in (
+        ("learner", learner),
+        ("subject_type", subject_type),
+        ("`signal`", signal),
+    ):
         if value:
             p_where.append(f"{column} = %s")
             p_params.append(value)
@@ -1294,15 +1309,15 @@ async def get_teach_me(
         with db_connection() as db:
             cursor = db.cursor()
             cursor.execute(
-                "SELECT learner, learner_version, subject_type, subject_id, signal, params, n_eff, "
-                "coverage, source_quality, stability, fitted_from, fitted_to, computed_at "
+                "SELECT learner, learner_version, subject_type, subject_id, `signal`, params, "
+                "n_eff, coverage, source_quality, stability, fitted_from, fitted_to, computed_at "
                 f"FROM sa_profiles {'WHERE ' + ' AND '.join(p_where) if p_where else ''} "
-                "ORDER BY learner, subject_type, subject_id, signal LIMIT %s",
+                "ORDER BY learner, subject_type, subject_id, `signal` LIMIT %s",
                 p_params + [limit],
             )
             profiles = cursor.fetchall()
             cursor.execute(
-                "SELECT layer, kind, subject_type, subject_id, signal, context, window_start, "
+                "SELECT layer, kind, subject_type, subject_id, `signal`, context, window_start, "
                 "window_end, observed, expected, probability, surprise, confidence, n_eff, "
                 f"evidence, learner, computed_at FROM sa_inferences WHERE {' AND '.join(i_where)} "
                 "ORDER BY computed_at DESC, id DESC LIMIT %s",

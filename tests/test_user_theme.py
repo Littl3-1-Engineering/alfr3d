@@ -23,6 +23,7 @@ os.environ.setdefault("HOST_REPO_PATH", "/tmp/alfr3d-test-repo")
 os.environ.setdefault("COMPOSE_PROJECT_NAME", "alfr3d")
 
 
+from auth import jwt_utils  # noqa: E402
 from auth.dependencies import CurrentUser, require_auth  # noqa: E402
 
 
@@ -31,7 +32,8 @@ def client():
     from app import app
 
     app.dependency_overrides[require_auth] = lambda: CurrentUser(id=7, type="resident")
-    yield TestClient(app)
+    token = jwt_utils.create_access_token(7, "resident")
+    yield TestClient(app, headers={"Authorization": f"Bearer {token}"})
     app.dependency_overrides.pop(require_auth, None)
 
 

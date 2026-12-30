@@ -3,14 +3,14 @@
 import decimal
 from unittest.mock import MagicMock, patch
 
-import orjson
+from common import jsonutil
 
 from common.redis_client import _json_default, redis_set
 
 
 @patch("common.redis_client.get_redis")
 def test_redis_set_serializes_a_decimal_bearing_payload(mock_get_redis):
-    """MySQL hands back DECIMAL columns as decimal.Decimal; orjson has no native encoder for
+    """MySQL hands back DECIMAL columns as decimal.Decimal; jsonutil has no built-in encoder for
     one, so this used to raise, log at WARNING and return False -- silently leaving the payload
     out of the shared cache. `environment.latitude/longitude` are decimal(20,10), which made
     `api:environment` the live victim."""
@@ -21,7 +21,7 @@ def test_redis_set_serializes_a_decimal_bearing_payload(mock_get_redis):
     assert redis_set("api:environment", payload, 300) is True
 
     _key, _ttl, blob = redis.setex.call_args[0]
-    assert orjson.loads(blob) == {"latitude": 43.6532, "city": "Toronto"}
+    assert jsonutil.loads(blob) == {"latitude": 43.6532, "city": "Toronto"}
 
 
 @patch("common.redis_client.get_redis")

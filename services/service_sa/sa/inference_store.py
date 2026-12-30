@@ -12,7 +12,7 @@ All timestamps are naive UTC, like every SA table.
 import logging
 import os
 
-import orjson
+from common import jsonutil  # noqa: E402
 import pymysql
 
 from sa.learners.base import Inference, Profile
@@ -34,11 +34,11 @@ def connect():
 
 
 def _json(value):
-    return None if value is None else orjson.dumps(value).decode()
+    return None if value is None else jsonutil.dumps(value).decode()
 
 
 def _load(value):
-    return None if value is None else orjson.loads(value)
+    return None if value is None else jsonutil.loads(value)
 
 
 def save_profiles(conn, profiles):

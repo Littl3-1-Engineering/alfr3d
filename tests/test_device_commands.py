@@ -9,7 +9,7 @@ break device control. The DB write itself is stubbed by conftest's autouse
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import orjson
+from common import jsonutil
 
 from common import device_commands, esphome_utils, ha_utils, st_utils
 
@@ -40,11 +40,11 @@ def test_record_device_command_writes_full_row(_no_device_command_db_writes):
     assert args[_SOURCE] == "homeassistant"
     assert args[_COMMAND] == "turn_on"
     assert args[_REQUESTED] == "set_brightness"
-    assert orjson.loads(args[_PARAMS]) == {"brightness_pct": 30}
+    assert jsonutil.loads(args[_PARAMS]) == {"brightness_pct": 30}
     assert args[_SUCCESS] is True
     assert args[_ORIGIN] == "user"
     assert args[_USER_ID] == 1
-    assert orjson.loads(args[_CONTEXT]) == {"endpoint": "device_control", "device_id": 7}
+    assert jsonutil.loads(args[_CONTEXT]) == {"endpoint": "device_control", "device_id": 7}
 
 
 def test_record_device_command_resolves_device_by_source_column(_no_device_command_db_writes):
@@ -116,7 +116,7 @@ def test_ha_control_device_records_success_and_attribution(_no_device_command_db
     args = _no_device_command_db_writes[0][1]
     assert args[_ENTITY_REF] == "media_player.tv"
     assert args[_COMMAND] == "volume_set"
-    assert orjson.loads(args[_PARAMS]) == {"volume_level": 0.4}
+    assert jsonutil.loads(args[_PARAMS]) == {"volume_level": 0.4}
     assert args[_ORIGIN] == "user"
     assert args[_USER_ID] == 2
 
@@ -144,7 +144,7 @@ def test_st_control_device_records_capability_dot_command(_no_device_command_db_
 
     args = _no_device_command_db_writes[0][1]
     assert args[_COMMAND] == "switchLevel.setLevel"
-    assert orjson.loads(args[_PARAMS]) == [40]
+    assert jsonutil.loads(args[_PARAMS]) == [40]
 
 
 def test_esphome_control_records_host_key_entity_ref(_no_device_command_db_writes):
@@ -194,3 +194,39 @@ def test_daemon_routine_device_action_is_attributed_to_the_routine():
     kwargs = mock_control.call_args.kwargs
     assert kwargs["origin"] == "routine"
     assert kwargs["context"] == {"routine_id": 9, "trigger": "scheduled"}
+
+
+def test_daemon_iot_on_off_actions_call_ha_turn_on_and_turn_off():
+    """Sunset-style routines switch lamps via iot_on/iot_off -> HA turn_on/turn_off."""
+    from service_daemon.utils import util_routines
+
+    for action_type, service in (("iot_on", "turn_on"), ("iot_off", "turn_off")):
+        with patch.object(util_routines, "MySQLdb") as mock_mysql, patch.object(
+            util_routines.ha_utils, "ha_control_device", return_value=(True, "Command sent")
+        ) as mock_control:
+            mock_mysql.connect.return_value.cursor.return_value.fetchone.return_value = (
+                "homeassistant",
+                "switch.living_room_little_lamp_socket",
+            )
+            ok, _ = util_routines.control_iot_device(37921, action_type, {})
+
+        assert ok is True
+        assert mock_control.call_args.args[:2] == (
+            "switch.living_room_little_lamp_socket",
+            service,
+        )
+
+
+def test_daemon_execute_actions_dispatches_iot_on_to_control_iot_device():
+    from service_daemon.utils import util_routines
+
+    with patch.object(util_routines, "get_producer", return_value=MagicMock()), patch.object(
+        util_routines, "control_iot_device", return_value=(True, "ok")
+    ) as mock_control:
+        n = util_routines.execute_actions(
+            '[{"type": "iot_on", "params": {"device_id": "37921"}}]', routine_id=3
+        )
+
+    assert n == 1
+    assert mock_control.call_args.args[:2] == ("37921", "iot_on")
+    assert mock_control.call_args.kwargs["command_attribution"]["origin"] == "routine"

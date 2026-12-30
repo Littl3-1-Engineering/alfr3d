@@ -1,19 +1,18 @@
-fastapi>=0.165.0
+fastapi>=0.168.5
 uvicorn[standard]>=0.54.0
 pymysql==1.2.4
 DBUtils==3.2.0
 kafka-python-ng==2.2.3
 docker==7.2.0
-cryptography==50.0.2
+cryptography==51.0.1
 werkzeug==3.1.9
 PyJWT==2.15.1
 requests==2.34.2
-orjson==3.13.0
-aioesphomeapi==46.30.1
+aioesphomeapi==46.35.1
 zeroconf==0.154.0
 pydantic>=2.14.4
 websockets
 anyio>=4.16.0 # not directly required, pinned to avoid known vulnerabilities (was 4.4.0)
 starlette==1.10.0
 zipp>=4.1.2 # not directly required, pinned by Snyk to avoid a vulnerability
-redis[hiredis]>=8.1.0
+redis[hiredis]>=8.2.1

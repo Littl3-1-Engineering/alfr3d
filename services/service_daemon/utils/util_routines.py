@@ -31,7 +31,7 @@ This is a utility for Routines for Alfr3d:
 import os
 import sys
 import logging
-import orjson
+from common import jsonutil  # noqa: E402
 import pymysql as MySQLdb
 from datetime import timedelta, datetime, timezone
 
@@ -80,7 +80,7 @@ def _emit_routine_executed(routine_id, routine_name):
         now = datetime.now(timezone.utc)
         producer.send(
             "event-stream",
-            orjson.dumps(
+            jsonutil.dumps(
                 {
                     "id": f"routine_executed_{routine_id}_{now.strftime('%Y%m%d%H%M%S%f')}",
                     "type": "routine",
@@ -113,8 +113,8 @@ def execute_actions(actions_json, routine_id=None):
         return 0
 
     try:
-        actions = orjson.loads(actions_json) if isinstance(actions_json, str) else actions_json
-    except (orjson.JSONDecodeError, TypeError):
+        actions = jsonutil.loads(actions_json) if isinstance(actions_json, str) else actions_json
+    except (jsonutil.JSONDecodeError, TypeError):
         logger.error("Invalid actions JSON")
         return 0
 
@@ -162,7 +162,7 @@ def execute_actions(actions_json, routine_id=None):
                 producer.flush()
                 logger.info(f"Executed scene action: {action_params.get('scene_id', '')}")
 
-            elif action_type in ("thermostat_set", "lock", "unlock", "cover_open", "cover_close"):
+            elif action_type in IOT_ACTION_TYPES:
                 success, message = control_iot_device(
                     action_params.get("device_id"),
                     action_type,
@@ -236,6 +236,17 @@ def _execute_music_action(params):
         return False, str(e)
 
 
+IOT_ACTION_TYPES = (
+    "thermostat_set",
+    "lock",
+    "unlock",
+    "cover_open",
+    "cover_close",
+    "iot_on",
+    "iot_off",
+)
+
+
 def control_iot_device(device_id, action_type, params, command_attribution=None):
     """Control an IoT device (smarthome_devices) for routine actions. `command_attribution`
     is passed through to ha_control_device() so the command is recorded in
@@ -276,6 +287,10 @@ def control_iot_device(device_id, action_type, params, command_attribution=None)
                 ha_entity_id, "set_mode", {"mode": mode}, **attribution
             )
         return success, message
+    elif action_type == "iot_on":
+        return ha_utils.ha_control_device(ha_entity_id, "turn_on", None, **attribution)
+    elif action_type == "iot_off":
+        return ha_utils.ha_control_device(ha_entity_id, "turn_off", None, **attribution)
     elif action_type == "lock":
         return ha_utils.ha_control_device(ha_entity_id, "lock", None, **attribution)
     elif action_type == "unlock":
@@ -467,20 +482,20 @@ def check_routines() -> bool:
 
         try:
             triggers = (
-                orjson.loads(triggers_json)
+                jsonutil.loads(triggers_json)
                 if isinstance(triggers_json, str)
                 else (triggers_json or [])
             )
-        except (orjson.JSONDecodeError, TypeError):
+        except (jsonutil.JSONDecodeError, TypeError):
             triggers = []
 
         try:
             conditions = (
-                orjson.loads(conditions_json)
+                jsonutil.loads(conditions_json)
                 if isinstance(conditions_json, str)
                 else (conditions_json or [])
             )
-        except (orjson.JSONDecodeError, TypeError):
+        except (jsonutil.JSONDecodeError, TypeError):
             conditions = []
 
         logger.info(
@@ -557,7 +572,7 @@ def check_routines() -> bool:
                             # land on the wrong side of their own boundary and get
                             # silently discarded. bypass_sleeping_gate skips only
                             # that check; the "is anyone home" check still applies.
-                            orjson.dumps(
+                            jsonutil.dumps(
                                 {
                                     "text": quip,
                                     "bypass_sleeping_gate": True,

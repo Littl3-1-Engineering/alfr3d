@@ -13,7 +13,17 @@ import time
 
 import schedule
 
-from sa import disk, engine, external, inference_store, lake, ledger, screen, silver
+from sa import (
+    disk,
+    engine,
+    external,
+    inference_store,
+    lake,
+    ledger,
+    recommendations,
+    screen,
+    silver,
+)
 from sa.learners import (
     bridge,
     daytime,
@@ -132,6 +142,7 @@ LEARNER_STAGES = (
     ("household_day", "household day learner", household_day),
     ("stay_profile", "stay learner", stay),
     ("daytime_profile", "daytime learner", daytime),
+    ("habit_outlook", "habit outlook", recommendations),
     ("drift", "drift detector", drift),
 )
 
@@ -141,11 +152,11 @@ def publish_fit_events(outcomes):
     event log (and `/api/health`), not only in a container log. Best effort: it never raises, the
     nightly job must finish whether or not Kafka answers."""
     try:
-        import orjson
+        from common import jsonutil  # noqa: E402
 
         producer = get_producer()
         for event in learner_health.fit_events(outcomes):
-            producer.send("event-stream", orjson.dumps(event))
+            producer.send("event-stream", jsonutil.dumps(event))
         producer.flush(5)
     except Exception as e:
         logger.error(f"fit events not published: {e}")

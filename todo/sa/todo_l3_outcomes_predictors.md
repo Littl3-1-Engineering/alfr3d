@@ -53,7 +53,7 @@ needing a floor: pure noise scored +0.0003 and "passed" a bare "skill above zero
 calendar, indoor climate and location join later through the covariate engine and the discovery
 screen, not as special cases. The module has no import that can reach a device (tested).
 
-**Proof predictor `switch_usual_state`:** how likely is a switch or light ON (for at least half of
+**Proof predictor `switch_usual_state` (replaced 2026-12-28, see the end of 6b):** how likely is a switch or light ON (for at least half of
 the local hour) at this hour on a weekday or weekend, learned from Home Assistant's state history
 whoever changed the state. Smoothed cell, hour and overall frequencies; fitted on the first 70 % of
 days, judged on the rest; floors of 10 training days and 72 held-out hours.
@@ -72,6 +72,21 @@ that had NO API command. State history cannot tell a household habit from a Home
 and if it is an automation, predicting it adds nothing: the house already does it. So a predictable
 switch is a candidate, not an opportunity; the open question for any proposal is whether something
 already acts at that time.
+
+**Replaced 2026-12-28 by `switch_next_change`.** The old question, "is it usually on at this hour",
+could not see the moment a habit happens. It also learned what the Sunset routine did, counted an
+empty house as a choice, treated holidays as working days, and measured coverage of one day kind
+against all days, which capped weekend confidence near 0.23, under the 0.3 bar. The new one asks, every
+half hour a resident is home: will the household change this switch within the hour? Changes a routine,
+the system or autonomy made are not trained on, statutory holidays count as days off, coverage is
+measured within a day kind, and skill is a gate only. Floors: 10 training days, 72 held-out half hours,
+10 separate household changes.
+
+Real lake to 2026-12-26 (replayed from the branch; #547, deployed 2026-12-27): switching off is predictable for
+the three evening lamps (skill 0.54, 0.62, 0.65); switching on barely is (0.13, 0.02, 0.22); the other
+four switches have no skill or too little evidence. Replay: `todo_l3_proposal_shadow.md`. A wall
+switch and a Home Assistant automation still look the same, so the caveat above stands for changes
+that have no command.
 
 ## Not built, waiting for review
 
