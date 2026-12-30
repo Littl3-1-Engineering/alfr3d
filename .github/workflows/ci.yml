@@ -170,4 +170,34 @@ jobs:
         run: pip install -r tests/requirements.txt
 
       - name: Run integration tests
-        run: pytest tests/ -m "integration and not fullstack" -q
+        run: pytest tests/ -m "integration and not fullstack and not updater" -q
+
+  updater:
+    name: In-app update, end to end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build the updater image
+        run: docker build -t updater-under-test services/service_updater
+
+      - name: Run real updates, failures and rollbacks
+        env:
+          UPDATER_IMAGE: updater-under-test
+        run: |
+          pip install pytest
+          pytest --noconftest tests/test_updater_script.py -q
+
+      # What the unit tests mock: the image's own user really can reach Docker, write a backup and
+      # build and start the updater.
+      - name: Start an update from the real service-api image
+        run: |
+          docker build -t service-api-under-test -f services/service_api/Dockerfile services
+          bash tests/updater_api_smoke.sh service-api-under-test

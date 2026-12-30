@@ -8,7 +8,8 @@ import { apiFetch } from './apiClient';
 // it's up.
 const POLL_INTERVAL_MS = 5000;
 
-export const useUpdateStatus = () => {
+// `refreshKey`: change it to ask again right away, e.g. just after starting an update.
+export const useUpdateStatus = (refreshKey) => {
   const [status, setStatus] = useState(null);
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export const useUpdateStatus = () => {
       unsubscribe();
       clearInterval(interval);
     };
-  }, []);
+  }, [refreshKey]);
 
   return status;
 };
