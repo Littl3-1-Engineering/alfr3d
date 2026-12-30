@@ -160,23 +160,55 @@ def fetch_config(base_url, headers, get=requests.get):
     }
 
 
+def read_config_state(table_dir):
+    """The recorded home locations, {"current": {...}, "history": [...]}, or None if nothing has
+    been recorded. Files written before the encryption was added are plain JSON and still read.
+    Raises ValueError if the file can't be decrypted or parsed."""
+    from common import secrets_utils
+
+    try:
+        text = (Path(table_dir) / CONFIG_FILE).read_text()
+    except FileNotFoundError:
+        return None
+    if _is_plaintext(text):
+        return json.loads(text)
+    return json.loads(secrets_utils.decrypt_or_plaintext(text))
+
+
+def _is_plaintext(text):
+    return text.lstrip().startswith("{")
+
+
+def _write_config_state(table_dir, state):
+    """Encrypted, because it says where the household lives. Written to one side and moved into
+    place, so an interrupted run can't leave a truncated file and lose the history."""
+    from common import secrets_utils
+
+    path = Path(table_dir) / CONFIG_FILE
+    tmp = path.with_name(f".tmp-{CONFIG_FILE}")
+    tmp.write_text(secrets_utils.encrypt(json.dumps(state)))
+    tmp.replace(path)
+
+
 def record_config(table_dir, config, now_utc):
     """Keep HA's home location in <table>/_ha_config.json: the current value plus a history that
     gains an entry only when it changes. Home Assistant's home was found to still be the old house
     in Novi Sad (2026-10-10) after the household moved to Etobicoke, so every HA weather and sun
     series describes the wrong place; when the location is corrected, this history is what lets
-    silver tell the two regimes apart. Returns True if the location changed."""
-    path = Path(table_dir) / CONFIG_FILE
-    try:
-        state = json.loads(path.read_text())
-    except (OSError, ValueError):
-        state = {"current": None, "history": []}
-    if state.get("current") == config:
+    silver tell the two regimes apart. Encrypted at rest; a plaintext file from an older version is
+    encrypted on the next run. An unreadable file raises instead of being replaced, so a wrong key
+    can't erase the history. Returns True if the location changed."""
+    state = read_config_state(table_dir) or {"current": None, "history": []}
+    changed = state.get("current") != config
+    if changed:
+        state["current"] = config
+        state["history"].append(
+            {"observed_at": now_utc.replace(microsecond=0).isoformat(), **config}
+        )
+    elif not _is_plaintext((Path(table_dir) / CONFIG_FILE).read_text()):
         return False
-    state["current"] = config
-    state["history"].append({"observed_at": now_utc.replace(microsecond=0).isoformat(), **config})
-    path.write_text(json.dumps(state, indent=2))
-    return True
+    _write_config_state(table_dir, state)
+    return changed
 
 
 def _merge_rows(table_dir, rows):
