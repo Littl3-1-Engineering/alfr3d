@@ -4,7 +4,7 @@ Step 4c of the engine.py split (todo/sa/todo_parallel_capture_track.md, item 4):
 `_write_now_playing_config` and the two `check_*` methods moved verbatim out of engine.py as
 `MediaCards`, which `SAEngine` inherits; engine re-exports the constants (it still reads
 NOW_PLAYING_CONFIG_KEY when it builds the context frame). `_read_config_json` stays on engine: the
-frame builder uses it too. Everything called here is a shared module object (`pymysql`, `orjson`),
+frame builder uses it too. Everything called here is a shared module object (`pymysql`, `jsonutil`),
 so existing tests are unaffected.
 """
 
@@ -12,7 +12,7 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 
-import orjson
+from common import jsonutil  # noqa: E402
 import pymysql
 
 logger = logging.getLogger("SALog")
@@ -43,7 +43,7 @@ class MediaCards:
                 host=MYSQL_DATABASE, user=MYSQL_USER, passwd=MYSQL_PSWD, db=MYSQL_DB
             )
             cursor = db.cursor()
-            value = orjson.dumps(state).decode("utf-8")
+            value = jsonutil.dumps(state).decode("utf-8")
             cursor.execute(
                 "UPDATE config SET value = %s WHERE name = %s",
                 (value, NOW_PLAYING_CONFIG_KEY),
@@ -187,6 +187,7 @@ class MediaCards:
                             "priority": 5.5,
                             "resume_type": "terminal",
                             "resume_target": None,
+                            "audience_user_id": surface_state.get("user_id"),
                         },
                     )
                 )

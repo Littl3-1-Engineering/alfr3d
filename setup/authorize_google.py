@@ -3,8 +3,14 @@
 """
 Script to authorize Google integrations for ALFR3D.
 Run this script to obtain and store OAuth tokens for Gmail and Calendar.
+
+    python setup/authorize_google.py [gmail|calendar] [--user USERNAME]
+
+--user says whose account it is: only that person sees the calendar and mail cards. Without it the
+account counts as the main owner's, or stays with whoever it was recorded for.
 """
 
+import argparse
 import os
 import sys
 import logging
@@ -48,11 +54,18 @@ if MYSQL_DATABASE == "mysql":
     MYSQL_DATABASE = "localhost"
 
 
-def update_tokens(integration_type, creds):
+def update_tokens(integration_type, creds, username=None):
     """Update tokens in DB."""
     try:
         db = pymysql.connect(host=MYSQL_DATABASE, user=MYSQL_USER, passwd=MYSQL_PSWD, db=MYSQL_DB)
         cursor = db.cursor()
+        user_id = None
+        if username:
+            cursor.execute("SELECT id FROM user WHERE username = %s", (username,))
+            row = cursor.fetchone()
+            if not row:
+                raise ValueError(f"no user called {username!r}")
+            user_id = row[0]
         expires_at = (
             datetime.utcnow()
             + timedelta(seconds=creds.expiry.timestamp() - datetime.utcnow().timestamp())
@@ -61,16 +74,18 @@ def update_tokens(integration_type, creds):
         )
         cursor.execute(
             "INSERT INTO integrations_tokens (integration_type, access_token, refresh_token, "
-            "expires_at) VALUES (%s, %s, %s, %s) ON DUPLICATE KEY UPDATE access_token=%s, "
-            "refresh_token=%s, expires_at=%s",
+            "expires_at, user_id) VALUES (%s, %s, %s, %s, %s) ON DUPLICATE KEY UPDATE "
+            "access_token=%s, refresh_token=%s, expires_at=%s, user_id=COALESCE(%s, user_id)",
             (
                 integration_type,
                 creds.token,
                 creds.refresh_token,
                 expires_at,
+                user_id,
                 creds.token,
                 creds.refresh_token,
                 expires_at,
+                user_id,
             ),
         )
         db.commit()
@@ -80,7 +95,7 @@ def update_tokens(integration_type, creds):
         logger.error(f"Error updating tokens: {e}")
 
 
-def main(integration_type=None):
+def main(integration_type=None, username=None):
     logger.info(f"CLIENT_SECRET: {'*' * len(CLIENT_SECRET) if CLIENT_SECRET else None}")
     if not CLIENT_ID or not CLIENT_SECRET:
         logger.error("CLIENT_ID and CLIENT_SECRET environment variables must be set")
@@ -125,17 +140,16 @@ def main(integration_type=None):
     else:
         db_integration_type = "google"
 
-    update_tokens(db_integration_type, creds)
+    update_tokens(db_integration_type, creds, username)
     logger.info("Google authorized and tokens stored successfully!")
 
 
 if __name__ == "__main__":
-    integration_type = None
-    if len(sys.argv) > 1:
-        integration_type = sys.argv[1]
-        valid_types = ["gmail", "calendar"]
-        if integration_type not in valid_types:
-            logger.error(f"Invalid integration type. Choose from: {valid_types}")
-            logger.error("Note: Google Smart Home uses service account authentication, not OAuth.")
-            sys.exit(1)
-    main(integration_type)
+    parser = argparse.ArgumentParser(
+        description="Connect a Google account to ALFR3D.",
+        epilog="Google Smart Home uses service account authentication, not OAuth.",
+    )
+    parser.add_argument("integration_type", nargs="?", choices=["gmail", "calendar"])
+    parser.add_argument("--user", help="username of the person whose account this is")
+    args = parser.parse_args()
+    main(args.integration_type, args.user)

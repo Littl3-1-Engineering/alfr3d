@@ -721,6 +721,20 @@ class TestDeviceHealthShadow:
         assert [f.signal for f in runner.device_health(frame)] == ["device.offline_long"]
         assert runner.rhythm(frame) == []
 
+    def test_a_health_finding_has_no_probability_and_its_comparison_is_still_saved(self):
+        now = datetime(2026, 10, 10, 7, 0)
+        rows = [(4, "offline", now - timedelta(hours=6), "C200", "alfr3d")]
+        runner, frame = self._runner(rows, now)
+        runner._save_comparison = MagicMock()
+        findings = runner.device_health(frame)
+
+        runner.record("device_health", "quiet", findings)
+
+        assert findings[0].probability is None
+        saved = runner._save_comparison.call_args.args
+        assert saved[:3] == ("device_health", "DIFFER", "quiet")
+        assert "p=" not in saved[3] and "conf=" in saved[3]
+
     def test_a_residents_device_is_not_a_health_finding(self):
         now = datetime(2026, 10, 10, 7, 0)
         rows = [(4, "offline", now - timedelta(hours=6), "Laptop", "athos")]

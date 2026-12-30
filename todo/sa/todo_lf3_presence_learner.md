@@ -83,6 +83,46 @@ evaluated at 11:30 local:
       The proof is the walk-forward replay and the tests, not a stored row.
 - [x] The scheduled nightly fit ran on its own on 2026-10-10 03:30:23: 9 profiles, 0 removed, 9 outlooks.
 
+## Source quality is measured, not assumed (2026-12-28)
+
+`source_quality` was sightings per minute. That scores how chatty a phone is, not whether presence was
+right, and silver's per-person bridge already repairs the naps. It held two of the four residents at the
+0.3 floor, so almost every confident result was about one person. It is now `presence.night_accuracy`:
+on nights when the person was seen both in the evening (22:00-24:00) and the next morning
+(06:00-09:00), the share of 00:00-06:00 that presence called home. With fewer than 7 known nights in 28
+days the old density stands in, which is the case for occasional guests. Presence, stay and daytime all
+use it.
+
+Production lake to 2026-12-26 (replayed from the branch; merged as #548 and **deployed the evening of 2026-12-27**):
+
+| | old quality | new quality | known nights |
+|---|---|---|---|
+| resident A | 0.84 | 0.98 | 26 |
+| resident B | 0.30 | 0.95 | 27 |
+| resident C | 0.43 | 0.96 | 23 |
+| resident D | 0.30 | 0.98 | 8 |
+| guests | 0.30-0.40 | unchanged | 0-1 |
+
+Flag-days, before and after (79 days from 10-09 / 28 days from 11-29):
+
+| Rule | before | after |
+|---|---|---|
+| `away_unusual` | 15 / 6 | 29 / 10 |
+| `day_off` | 8 / 2 | 16 / 2 |
+| `stay` | 7 / 2 | 10 / 3 |
+
+- Resident A's flags did not change; the new ones are about other people, mostly resident B.
+- `away_unusual` and `stay` stay near 0.5 flag-days per 14, under the target of 1.
+- `sa.replay` prints 3.4 and 6.8 per 14 for `day_off`, but it divides by only the days on which the
+  daytime learner already saw a deviation. Per resident-day it is about 0.35 before and 0.7 after.
+- Whether the new flags are *right* is **not known**: no ground truth exists for them.
+- Four of the new `away_unusual` days are about a guest whose stay had ended. A regular sleeper who goes
+  home reads as an unusual absence; not fixed here.
+- What it cannot see: "home" while the person is out, daytime errors, and nights whose evening or
+  morning was missed too, so it is an upper bound.
+- `parity.MATCHING_INPUTS_SINCE` for presence, stay and daytime moved to 2026-12-28, the day after the
+  first fit with this code.
+
 ## Known limits / follow-ups
 
 - **Occasional visitors are invisible to this model.** With a 3-week memory, someone who visited

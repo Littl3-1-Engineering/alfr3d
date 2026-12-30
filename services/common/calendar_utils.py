@@ -9,7 +9,7 @@ import os
 import sys
 import logging
 from datetime import datetime, timedelta, timezone
-import orjson
+from . import jsonutil
 import pymysql
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -346,7 +346,7 @@ def _publish_calendar_diff(new_events, removed_events):
             "subject_id": title,
             "verb": "created",
         }
-        p.send("event-stream", orjson.dumps(event))
+        p.send("event-stream", jsonutil.dumps(event))
     for title, start, _end, _location, _description in removed_events:
         event = {
             "id": f"calendar_event_removed_{datetime.now().strftime('%Y%m%d%H%M%S%f')}",
@@ -357,4 +357,4 @@ def _publish_calendar_diff(new_events, removed_events):
             "subject_id": title,
             "verb": "removed",
         }
-        p.send("event-stream", orjson.dumps(event))
+        p.send("event-stream", jsonutil.dumps(event))

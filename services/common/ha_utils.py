@@ -1,4 +1,4 @@
-import orjson
+from . import jsonutil
 import logging
 import time
 import requests
@@ -167,7 +167,7 @@ def get_ha_registry_info():
             logger.warning(f"HA registry lookup failed: HTTP {response.status_code}")
             return {}
         info = {}
-        for row in orjson.loads(response.text):
+        for row in jsonutil.loads(response.text):
             mac = None
             for conn in row.get("c") or []:
                 if len(conn) == 2 and conn[0] == "mac" and conn[1]:
@@ -242,7 +242,7 @@ _EXPECTED_STATE_AFTER = {"turn_on": "on", "turn_off": "off"}
 def _signature(state, attributes):
     """What 'changed' means when a command has no fixed target state (toggle, set_brightness,
     set_temperature, ...): the entity's state or any of its attributes differ."""
-    return (state, orjson.dumps(attributes or {}, option=orjson.OPT_SORT_KEYS))
+    return (state, jsonutil.dumps(attributes or {}, sort_keys=True))
 
 
 def _stored_signature(cursor, entity_id):
@@ -256,7 +256,7 @@ def _stored_signature(cursor, entity_id):
         return None
     stored = row[0]
     if isinstance(stored, (str, bytes)):
-        stored = orjson.loads(stored)
+        stored = jsonutil.loads(stored)
     return _signature(stored.get("state"), stored.get("attributes"))
 
 
@@ -305,7 +305,7 @@ def refresh_ha_device_state(entity_id, command=None, timeout=3.0, interval=0.3):
                 "UPDATE smarthome_devices SET last_state = %s, online = %s "
                 "WHERE source = 'homeassistant' AND ha_entity_id = %s",
                 (
-                    orjson.dumps(device).decode("utf-8"),
+                    jsonutil.dumps(device).decode("utf-8"),
                     ha_state_is_online(device["state"]),
                     entity_id,
                 ),
@@ -502,7 +502,7 @@ def sync_ha_devices():
                 device_id = row[0]
                 linked += 1
 
-        last_state = orjson.dumps(device).decode("utf-8")
+        last_state = jsonutil.dumps(device).decode("utf-8")
         online = ha_state_is_online(state)
 
         cursor.execute(

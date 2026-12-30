@@ -18,7 +18,7 @@ swallowed, and no result of this module reaches a card.
 import logging
 from datetime import datetime, timedelta
 
-from common.presence_utils import INFRASTRUCTURE_USERNAMES
+from common.presence_utils import INFRASTRUCTURE_USERNAMES, UNCLAIMED_USERNAMES
 from sa import identity, inference_store, layer2
 from sa import presence_bridge, silver
 from sa.learners.base import Inference, utcnow
@@ -108,9 +108,11 @@ class ShadowRunner:
         e, o = inference.expected or {}, inference.observed or {}
         what = inference.evidence.get("series") or inference.evidence.get("device") or ""
         what = what or inference.evidence.get("stream") or inference.subject_id
+        # A finding past a fixed limit (device_health's "unavailable") has no probability to report.
+        p = "" if inference.probability is None else f"p={inference.probability:.2g} "
         return (
             f"{what} {o.get('direction') or o.get('state') or ''} "
-            f"p={inference.probability:.2g} conf={inference.confidence:.2f} {e}".replace("  ", " ")
+            f"{p}conf={inference.confidence:.2f} {e}".replace("  ", " ")
         ).strip()
 
     @staticmethod
@@ -307,6 +309,8 @@ class ShadowRunner:
                     frame, db, lambda k, c=column: k == f"attention:{c}",
                     snapshot.get(column, 0), query, lambda _p: (since,),
                 )  # fmt: skip
+            for found in findings:  # whose phone this is about: the card is theirs alone
+                found.evidence = {**(found.evidence or {}), "user_id": snapshot.get("user_id")}
             return findings
         finally:
             db.close()
@@ -462,6 +466,8 @@ class ShadowRunner:
                 continue
             minutes = (now_utc - last_online).total_seconds() / 60.0
             online = state == "online"
+            already = len(findings)
+            personal = owner is not None and owner not in UNCLAIMED_USERNAMES
             found = learner.score(
                 profile,
                 {"online": online, "offline_minutes": None if online else minutes,
@@ -476,6 +482,8 @@ class ShadowRunner:
                 )
                 if found is not None:
                     findings.append(found)
+            for found in findings[already:]:  # decides who may see the card (check_rhythm_break)
+                found.evidence = {**(found.evidence or {}), "personal": personal}
         return findings
 
     def calendar_state(self, frame):

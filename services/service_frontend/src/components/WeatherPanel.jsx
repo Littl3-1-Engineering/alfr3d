@@ -6,6 +6,7 @@ import { API_BASE_URL } from '../config';
 import socket from '../utils/socket';
 import { formatTimeWithTimezone } from '../utils/timeUtils';
 import WeatherIcon from './WeatherIcon';
+import { apiFetch } from '../utils/apiClient';
 
 const WeatherPanel = ({ initialWeather = null }) => {
   const [weatherData, setWeatherData] = useState(initialWeather || {});
@@ -15,7 +16,7 @@ const WeatherPanel = ({ initialWeather = null }) => {
   const fetchWeather = async () => {
     try {
       setError(false);
-      const response = await fetch(`${API_BASE_URL}/api/weather`);
+      const response = await apiFetch(`${API_BASE_URL}/api/weather`);
       if (response.ok) {
         const data = await response.json();
         setWeatherData(data);
