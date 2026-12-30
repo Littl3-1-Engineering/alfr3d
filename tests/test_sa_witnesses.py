@@ -14,7 +14,7 @@ from services.service_sa.sa.learners.base import Inference
 
 NOW = datetime(2026, 11, 19, 14, 0)
 HOME = (43.6532, -79.3832)
-FAR_PLACE = (43.7001, -79.4163)  # about 13 km away
+FAR_PLACE = (43.7701, -79.3832)  # about 13 km away
 NEAR_PLACE = (43.6537, -79.3837)
 
 

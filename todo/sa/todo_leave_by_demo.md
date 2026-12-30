@@ -53,7 +53,7 @@ The whole `check_travel()` dependency chain was exercised live, end to end:
 - **Routing container**: `alfr3d-routing-1` up 11 days (`ghcr.io/project-osrm/osrm-backend`),
   OSRM answering on `localhost:5005`.
 - **Home coordinates** (todo concern #1): `environment` row `Alfr3d-Cassiopeia` →
-  `Etobicoke, 43.6532, -79.3832`. Correct for the current address (confirmed by Athos).
+  the household's coordinates. Correct for the current address (confirmed by Athos).
   `check_weather()` / `context_frame` read the same row, so this is also what the rest of SA uses.
 - **Extract coverage** (todo concern #2): called `routing_utils.get_route()` from *inside* the
   running `alfr3d-service-daemon-1` container for six spread-out GTA destinations —
