@@ -6,7 +6,8 @@ import { apiFetch } from './apiClient';
 // load for no benefit, and the backend caches the GitHub response for a similar window anyway.
 const POLL_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-export const useUpdateCheck = () => {
+// `refreshKey`: change it to ask again right away, e.g. when an update ends and the version changed.
+export const useUpdateCheck = (refreshKey) => {
   const [updateInfo, setUpdateInfo] = useState(null);
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export const useUpdateCheck = () => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, []);
+  }, [refreshKey]);
 
   return updateInfo;
 };

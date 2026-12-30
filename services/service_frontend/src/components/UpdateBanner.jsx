@@ -14,8 +14,9 @@ const TERMINAL_STATES = ['success', 'failed', 'rolled_back'];
 
 const UpdateBanner = ({ onVisibilityChange }) => {
   const { isAuthenticated, user } = useAuth();
-  const updateInfo = useUpdateCheck();
-  const updateStatus = useUpdateStatus();
+  const [startedCount, setStartedCount] = useState(0);
+  const updateStatus = useUpdateStatus(startedCount);
+  const updateInfo = useUpdateCheck(updateStatus?.state);
   const isAdmin = isAuthenticated && ADMIN_ROLES.includes(user?.role);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -35,7 +36,13 @@ const UpdateBanner = ({ onVisibilityChange }) => {
   });
 
   const isRunning = updateStatus?.state === 'running';
-  const isTerminal = TERMINAL_STATES.includes(updateStatus?.state) && updateStatus.updated_at !== dismissedStatusAt;
+  const isSuccess = updateStatus?.state === 'success';
+  // An old "Updated to X" must not hide the offer of the release after X. A failure stays first: it
+  // has its own Try again.
+  const isTerminal =
+    TERMINAL_STATES.includes(updateStatus?.state) &&
+    updateStatus.updated_at !== dismissedStatusAt &&
+    !(isSuccess && updateInfo?.update_available);
   const isAvailable = Boolean(updateInfo?.update_available && updateInfo.latest_tag !== dismissedTag);
 
   const visible = Boolean(isAdmin && (isRunning || isTerminal || isAvailable));
@@ -60,6 +67,12 @@ const UpdateBanner = ({ onVisibilityChange }) => {
     setDismissedStatusAt(updateStatus.updated_at);
   };
 
+  // Finishing a cut-off update can't rely on update-check: the new version may already be the one
+  // that answers it, with nothing newer to offer.
+  const confirmInfo = updateInfo?.update_available
+    ? updateInfo
+    : { latest_tag: updateStatus?.target_tag };
+
   let content;
   if (isRunning) {
     content = (
@@ -71,16 +84,29 @@ const UpdateBanner = ({ onVisibilityChange }) => {
       </>
     );
   } else if (isTerminal) {
-    const isSuccess = updateStatus.state === 'success';
     const Icon = isSuccess ? CheckCircle2 : AlertTriangle;
     content = (
       <>
         <Icon className={`w-4 h-4 flex-shrink-0 ${isSuccess ? 'text-success' : 'text-error'}`} />
         <span className={`text-sm flex-1 ${isSuccess ? 'text-text-primary' : 'text-error'}`}>
           {isSuccess
-            ? `Updated to ${updateStatus.target_tag}.`
+            ? updateStatus.message || `Updated to ${updateStatus.target_tag}.`
             : updateStatus.message || `Update to ${updateStatus.target_tag} did not complete.`}
+          {!isSuccess && updateStatus.details && (
+            <details className="mt-1 text-text-secondary">
+              <summary className="cursor-pointer">Details</summary>
+              <pre className="mt-1 max-h-48 overflow-auto text-xs whitespace-pre-wrap font-mono">
+                {updateStatus.details}
+              </pre>
+            </details>
+          )}
         </span>
+        <button
+          onClick={() => (isSuccess ? window.location.reload() : setConfirmOpen(true))}
+          className="text-sm px-3 py-1 bg-primary/20 border border-primary rounded-lg text-primary hover:bg-primary/30 transition-colors"
+        >
+          {isSuccess ? 'Reload' : 'Try again'}
+        </button>
         <button
           onClick={dismissStatus}
           className="text-text-secondary hover:text-primary transition-colors"
@@ -137,7 +163,8 @@ const UpdateBanner = ({ onVisibilityChange }) => {
       <UpdateConfirmModal
         isOpen={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        updateInfo={updateInfo}
+        updateInfo={confirmInfo}
+        onStarted={() => setStartedCount((n) => n + 1)}
       />
     </>
   );

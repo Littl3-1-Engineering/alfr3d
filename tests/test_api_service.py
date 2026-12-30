@@ -1526,10 +1526,11 @@ def test_snapshot_omits_playback_when_nothing_was_observed(api_client):
 
 
 def test_snapshot_survives_a_failed_day_context(api_client):
-    with patch("routes.context.get_day_context", side_effect=RuntimeError("boom")), patch(
-        "routes.context._presence_value", return_value={"known_names": []}
-    ), patch("routes.context._smarthome_online_value", return_value=None), patch(
-        "routes.context._playback_value", return_value=None
+    with (
+        patch("routes.context.get_day_context", side_effect=RuntimeError("boom")),
+        patch("routes.context._presence_value", return_value={"known_names": []}),
+        patch("routes.context._smarthome_online_value", return_value=None),
+        patch("routes.context._playback_value", return_value=None),
     ):
         response = api_client.get("/api/context/snapshot")
 
@@ -1899,6 +1900,16 @@ def test_update_check_uses_the_cache_on_a_second_call(mock_get, api_client):
 # --- POST /api/system/update/start + GET /api/system/update/status (Phase 2 execution) ---
 
 
+@pytest.fixture(autouse=True)
+def _no_update_in_progress():
+    """The launch state lives in the module, so one test's update would leak into the next."""
+    import update_service
+
+    update_service._launch = None
+    yield
+    update_service._launch = None
+
+
 def _mock_password_row(mock_db_connection, password_hash="hashed"):  # pragma: allowlist secret
     mock_db = MagicMock()
     mock_cursor = MagicMock()
@@ -1926,133 +1937,165 @@ def test_update_start_rejects_resident_token(api_client):
     assert response.status_code == 403
 
 
-@patch("routes.system.subprocess.run")
-@patch("routes.system._perform_database_backup")
-@patch("routes.system.password_utils.verify_password")
-@patch("routes.system.db_connection")
-def test_update_start_rejects_wrong_password(
-    mock_db_connection, mock_verify, mock_backup, mock_docker_run, api_client
-):
-    _mock_password_row(mock_db_connection)
-    mock_verify.return_value = False
-
-    response = api_client.post(
+def _start_update(api_client, tag="v99.0.0", password="hunter2"):  # pragma: allowlist secret
+    return api_client.post(
         "/api/system/update/start",
-        json={"target_tag": "v0.4.9", "current_password": "wrong"},  # pragma: allowlist secret
+        json={"target_tag": tag, "current_password": password},
         headers=_bearer(1, "technoking"),
     )
 
-    assert response.status_code == 401
-    mock_backup.assert_not_called()
-    mock_docker_run.assert_not_called()
+
+def _status_file(monkeypatch, tmp_path, content=None):
+    import update_service
+
+    path = tmp_path / "update_status.json"
+    if content is not None:
+        path.write_bytes(jsonutil.dumps(content))
+    monkeypatch.setattr(update_service, "STATUS_FILE_PATH", str(path))
+    return path
 
 
-@patch("routes.system.subprocess.run")
-@patch("routes.system._perform_database_backup")
-@patch("routes.system.password_utils.verify_password")
-@patch("routes.system.db_connection")
-@patch("routes.system._read_update_status")
+OWN_CONTAINER = {
+    "labels": {"com.docker.compose.project": "home"},
+    "mounts": [
+        {"Destination": "/project", "Source": "/srv/alfr3d"},
+        {"Destination": "/status", "Name": "home_update_status_data"},
+        {"Destination": "/backups", "Name": "home_db_backups"},
+    ],
+}
+
+
+class FakeDocker:
+    """Answers the docker commands update_service sends, and records them."""
+
+    def __init__(self, alive=False, build=0, image=0, run=0, inspect=0):
+        self.alive = alive
+        self.codes = {"build": build, "image": image, "run": run, "inspect": inspect}
+        self.calls = []
+
+    def __call__(self, command, **kwargs):
+        self.calls.append(command)
+        verb = command[1]
+        out = ""
+        if verb == "inspect":
+            out = jsonutil.dumps(OWN_CONTAINER).decode()
+        elif verb == "ps" and self.alive:
+            out = "home-updater-run\nalfr3d-updater-run\n"
+        code = self.codes.get(verb, 0)
+        return MagicMock(returncode=code, stdout=out if code == 0 else "", stderr="boom")
+
+    def sent(self, verb):
+        return [c for c in self.calls if c[1] == verb]
+
+
+@pytest.fixture
+def signed_in():
+    with (
+        patch("routes.system.password_utils.verify_password", return_value=True) as verify,
+        patch("routes.system.db_connection") as connection,
+    ):
+        _mock_password_row(connection)
+        yield verify
+
+
+@pytest.fixture
+def docker():
+    fake = FakeDocker()
+    with patch("update_service.subprocess.run", side_effect=fake):
+        yield fake
+
+
+def test_update_start_rejects_wrong_password(signed_in, docker, api_client):
+    signed_in.return_value = False
+
+    assert _start_update(api_client).status_code == 401
+    assert docker.calls == []
+
+
+@pytest.mark.parametrize("tag", ["main", "v1.2", "v1.2.3; rm x", "--upload-pack=x", "v0.0.1"])
+def test_update_start_rejects_anything_but_a_current_or_newer_release(
+    tag, signed_in, docker, api_client
+):
+    assert _start_update(api_client, tag=tag).status_code == 400
+    assert docker.calls == []
+
+
 def test_update_start_rejects_when_already_running(
-    mock_read_status, mock_db_connection, mock_verify, mock_backup, mock_docker_run, api_client
+    signed_in, docker, api_client, monkeypatch, tmp_path
 ):
-    mock_read_status.return_value = {"state": "running", "phase": "build"}
-    _mock_password_row(mock_db_connection)
-    mock_verify.return_value = True
+    _status_file(monkeypatch, tmp_path, {"state": "running", "phase": "build"})
+    docker.alive = True
 
-    response = api_client.post(
-        "/api/system/update/start",
-        json={"target_tag": "v0.4.9", "current_password": "hunter2"},  # pragma: allowlist secret
-        headers=_bearer(1, "technoking"),
-    )
-
-    assert response.status_code == 409
-    mock_backup.assert_not_called()
-    mock_docker_run.assert_not_called()
+    assert _start_update(api_client).status_code == 409
+    assert docker.sent("run") == []
 
 
-@patch("routes.system.subprocess.run")
-@patch("routes.system._perform_database_backup")
-@patch("routes.system.password_utils.verify_password")
-@patch("routes.system.db_connection")
-@patch("routes.system._read_update_status")
-def test_update_start_500s_when_backup_fails(
-    mock_read_status, mock_db_connection, mock_verify, mock_backup, mock_docker_run, api_client
+def test_update_start_launches_the_updater_where_docker_says_the_install_is(
+    signed_in, docker, api_client, monkeypatch, tmp_path
 ):
-    from fastapi import HTTPException
+    """HOST_REPO_PATH is a hand-written setting; the container's own mount can't be wrong."""
+    _status_file(monkeypatch, tmp_path)
+    monkeypatch.setenv("HOST_REPO_PATH", "/path/to/your/alfr3d/checkout")
 
-    mock_read_status.return_value = None
-    _mock_password_row(mock_db_connection)
-    mock_verify.return_value = True
-    mock_backup.side_effect = HTTPException(status_code=500, detail="mysqldump failed")
-
-    response = api_client.post(
-        "/api/system/update/start",
-        json={"target_tag": "v0.4.9", "current_password": "hunter2"},  # pragma: allowlist secret
-        headers=_bearer(1, "technoking"),
-    )
-
-    assert response.status_code == 500
-    mock_docker_run.assert_not_called()
-
-
-@patch("routes.system.subprocess.run")
-@patch("routes.system._perform_database_backup")
-@patch("routes.system.password_utils.verify_password")
-@patch("routes.system.db_connection")
-@patch("routes.system._read_update_status")
-def test_update_start_happy_path_launches_the_updater_container(
-    mock_read_status, mock_db_connection, mock_verify, mock_backup, mock_docker_run, api_client
-):
-    mock_read_status.return_value = None
-    _mock_password_row(mock_db_connection)
-    mock_verify.return_value = True
-    mock_backup.return_value = {
-        "databases": ["alfr3d_db"],
-        "timestamp": "20260927T120000Z",
-        "files": ["/backups/alfr3d_db_20260927T120000Z.sql"],
-    }
-    mock_docker_run.return_value = MagicMock(returncode=0, stdout="containerid\n", stderr="")
-
-    response = api_client.post(
-        "/api/system/update/start",
-        json={"target_tag": "v0.4.9", "current_password": "hunter2"},  # pragma: allowlist secret
-        headers=_bearer(1, "technoking"),
-    )
+    response = _start_update(api_client)
 
     assert response.status_code == 200
-    assert response.json() == {"message": "Update started", "target_tag": "v0.4.9"}
-    docker_cmd = mock_docker_run.call_args.args[0]
-    assert docker_cmd[:3] == ["docker", "run", "-d"]
-    assert "TARGET_TAG=v0.4.9" in docker_cmd
-    assert "BACKUP_TIMESTAMP=20260927T120000Z" in docker_cmd
-    assert "alfr3d-service-updater:latest" in docker_cmd
+    assert response.json() == {"message": "Update started", "target_tag": "v99.0.0"}
+    (command,) = docker.sent("run")
+    assert "/srv/alfr3d:/srv/alfr3d" in command
+    assert "home_update_status_data:/status" in command
+    assert "home_db_backups:/backups" in command
+    assert "TARGET_TAG=v99.0.0" in command
+    assert "COMPOSE_PROJECT_NAME=home" in command
+    # The checkout's script, so an old updater image can't bring back an old script.
+    script = "/srv/alfr3d/services/service_updater/run_update.sh:/run_update.sh:ro"
+    assert script in command
+    assert command[-2:] == ["home-service-updater:latest", "/run_update.sh"]
 
 
-@patch("routes.system.subprocess.run")
-@patch("routes.system._perform_database_backup")
-@patch("routes.system.password_utils.verify_password")
-@patch("routes.system.db_connection")
-@patch("routes.system._read_update_status")
-def test_update_start_500s_when_launching_the_updater_fails(
-    mock_read_status, mock_db_connection, mock_verify, mock_backup, mock_docker_run, api_client
+def test_update_start_works_with_an_older_updater_image_when_it_cannot_be_rebuilt(
+    signed_in, docker, api_client, monkeypatch, tmp_path
 ):
-    mock_read_status.return_value = None
-    _mock_password_row(mock_db_connection)
-    mock_verify.return_value = True
-    mock_backup.return_value = {
-        "databases": ["alfr3d_db"],
-        "timestamp": "20260927T120000Z",
-        "files": [],
-    }
-    mock_docker_run.return_value = MagicMock(returncode=1, stdout="", stderr="no such image")
+    _status_file(monkeypatch, tmp_path)
+    docker.codes["build"] = 1
 
-    response = api_client.post(
-        "/api/system/update/start",
-        json={"target_tag": "v0.4.9", "current_password": "hunter2"},  # pragma: allowlist secret
-        headers=_bearer(1, "technoking"),
+    _start_update(api_client)
+
+    assert len(docker.sent("run")) == 1
+
+
+@pytest.mark.parametrize("codes", [{"build": 1, "image": 1}, {"run": 1}])
+def test_a_failed_launch_is_reported_and_can_be_retried(
+    codes, signed_in, docker, api_client, monkeypatch, tmp_path
+):
+    _status_file(monkeypatch, tmp_path)
+    docker.codes.update(codes)
+
+    assert _start_update(api_client).status_code == 200
+    status = api_client.get("/api/system/update/status").json()
+
+    assert status["state"] == "failed"
+    assert "Nothing was changed" in status["message"]
+    docker.codes.update({"build": 0, "image": 0, "run": 0})
+    assert _start_update(api_client).status_code == 200
+    assert api_client.get("/api/system/update/status").json()["state"] == "failed"  # container gone
+
+
+def test_update_status_covers_the_time_before_the_updater_writes(
+    signed_in, docker, api_client, monkeypatch, tmp_path
+):
+    """The file still holds the previous update, which must not be shown as this one's result."""
+    _status_file(
+        monkeypatch,
+        tmp_path,
+        {"state": "success", "run_id": "old", "updated_at": "2026-01-01T00:00:00Z"},
     )
+    _start_update(api_client)
+    docker.alive = True
 
-    assert response.status_code == 500
+    status = api_client.get("/api/system/update/status").json()
+
+    assert (status["state"], status["target_tag"]) == ("running", "v99.0.0")
 
 
 def test_update_status_is_idle_when_no_update_has_ever_run(api_client):
@@ -2062,21 +2105,70 @@ def test_update_status_is_idle_when_no_update_has_ever_run(api_client):
     assert response.json() == {"state": "idle"}
 
 
-@patch("routes.system._read_update_status")
-def test_update_status_returns_the_status_file_contents(mock_read_status, api_client):
-    mock_read_status.return_value = {
-        "state": "running",
-        "phase": "build",
-        "target_tag": "v0.4.9",
-        "message": "Building images for v0.4.9",
-        "backup_file": "",
-        "updated_at": "2026-09-27T12:00:00Z",
-    }
+RUNNING_STATUS = {
+    "state": "running",
+    "phase": "build",
+    "target_tag": "v99.0.0",
+    "message": "Building",
+    "backup_file": "",
+    "run_id": "r",
+    "updated_at": "2026-09-27T12:00:00Z",
+}
 
-    response = api_client.get("/api/system/update/status")
 
-    assert response.status_code == 200
-    assert response.json()["phase"] == "build"
+def test_update_status_returns_the_status_file_while_the_updater_lives(
+    docker, api_client, monkeypatch, tmp_path
+):
+    _status_file(monkeypatch, tmp_path, RUNNING_STATUS)
+    docker.alive = True
+
+    assert api_client.get("/api/system/update/status").json() == RUNNING_STATUS
+
+
+def test_an_update_cut_off_by_a_power_cut_is_reported_and_can_be_retried(
+    signed_in, docker, api_client, monkeypatch, tmp_path
+):
+    """Its status file says "running" for ever, which used to refuse every later update."""
+    _status_file(monkeypatch, tmp_path, RUNNING_STATUS)
+
+    status = api_client.get("/api/system/update/status").json()
+    assert status["state"] == "failed"
+    assert "interrupted" in status["message"]
+
+    assert _start_update(api_client).status_code == 200
+    assert len(docker.sent("run")) == 1
+
+
+def test_update_status_does_not_call_an_update_dead_when_docker_is_silent(
+    api_client, monkeypatch, tmp_path
+):
+    _status_file(monkeypatch, tmp_path, RUNNING_STATUS)
+
+    with patch("update_service.subprocess.run", side_effect=FileNotFoundError):
+        assert api_client.get("/api/system/update/status").json()["state"] == "running"
+
+
+def test_update_check_reports_the_new_version_right_after_an_update(api_client):
+    """Redis outlives the update, so the running version must not come from the cached answer."""
+    with patch("routes.system.requests.get") as get:
+        get.return_value.json.return_value = {"tag_name": "v9.9.9"}
+        with patch("routes.system.read_version", return_value="9.9.8"):
+            assert api_client.get("/api/system/update-check").json()["update_available"] is True
+        with patch("routes.system.read_version", return_value="9.9.9"):
+            data = api_client.get("/api/system/update-check").json()
+
+    assert data["update_available"] is False
+    assert data["current_version"] == "9.9.9"
+    assert get.call_count == 1
+
+
+def test_update_check_never_offers_an_older_release(api_client):
+    with (
+        patch("routes.system.requests.get") as get,
+        patch("routes.system.read_version", return_value="0.10.0"),
+    ):
+        get.return_value.json.return_value = {"tag_name": "v0.9.0"}
+        assert api_client.get("/api/system/update-check").json()["update_available"] is False
 
 
 def _card_interaction_insert_params(mock_cursor):

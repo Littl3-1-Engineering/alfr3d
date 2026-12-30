@@ -10,6 +10,19 @@ contention from two stacks on one host). Plan: cut the next patch release, then 
 on the NUC as the real test -- after which the NUC will sit on a detached tag HEAD (see the
 detached-HEAD note below; `git pull` there no-ops).
 
+**Reworked 2026-12-30.** The first real press of the button failed: `service-api` never had
+`mysqldump`, and `/backups` was not writable for its user. Unit tests mocked both. What changed:
+- The updater takes the backup itself, with the `mysqldump` inside the database container.
+- service-api starts the script from the checkout, builds the updater image if it can, and finds the
+  install folder through Docker instead of `HOST_REPO_PATH`.
+- A run that dies (power cut) is reported as interrupted and can be retried; before, its status said
+  "running" for ever and every later update got a 409.
+- Only the target tag is fetched, forced, from the public repository, so moved tags and a rewritten
+  history don't matter. The release's own `run_update.sh` takes over after the fetch.
+- Every failure restores images and checkout together. Local edits are set aside, not lost.
+- `tests/test_updater_script.py` runs the real script against real containers in CI.
+- An install with the broken button needs `setup/update.sh` once.
+
 _The plan text below is the original 2026-09-27 design and is kept for the architecture reasoning;
 its "No code yet" / "next session" phrasing is historical._
 

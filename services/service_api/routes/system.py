@@ -6,23 +6,19 @@ import os
 import re
 import socket
 import subprocess
-from datetime import datetime, timezone
 
 from common import jsonutil  # noqa: E402
 import requests
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
+import update_service
 from dependencies import (
-    _get_cached_or_fetch,
+    _cache,
     db_connection,
     is_docker_available,
     manager,
     read_version,
     run_docker_command,
-    MYSQL_DATABASE,
-    MYSQL_USER,
-    MYSQL_PSWD,
-    MYSQL_DB,
 )
 from auth import password_utils
 from auth.dependencies import CurrentUser, require_permission
@@ -81,12 +77,12 @@ async def get_network():
 GITHUB_LATEST_RELEASE_URL = (
     "https://api.github.com/repos/Littl3-1-Engineering/alfr3d/releases/latest"
 )
-_UPDATE_CHECK_CACHE_KEY = "api:system:update_check"
+_UPDATE_CHECK_CACHE_KEY = "api:system:latest_release"
 _UPDATE_CHECK_TTL = 6 * 60 * 60  # releases don't ship more than a few times a week
+_UPDATE_CHECK_RETRY_TTL = 5 * 60  # a failed check must not hide a release for six hours
 
 
-def _fetch_latest_release():
-    current_version = read_version()
+def _fetch_latest_release() -> dict | None:
     try:
         resp = requests.get(
             GITHUB_LATEST_RELEASE_URL,
@@ -100,32 +96,42 @@ def _fetch_latest_release():
         data = resp.json()
         latest_tag = data.get("tag_name", "")
         return {
-            "current_version": current_version,
             "latest_tag": latest_tag,
             "latest_title": data.get("name") or latest_tag,
             "release_notes_url": data.get("html_url", ""),
             "release_body": data.get("body", ""),
             "published_at": data.get("published_at", ""),
-            # Releases here only ever move forward, so "not equal to current" is enough --
-            # no real semver comparison needed.
-            "update_available": bool(latest_tag) and latest_tag.lstrip("v") != current_version,
         }
     except Exception as e:
         logger.warning(f"Error checking for new release: {str(e)}")
-        return {
-            "current_version": current_version,
+        return None
+
+
+@router.get("/system/update-check")
+def get_update_check():
+    release = _cache.get(_UPDATE_CHECK_CACHE_KEY)
+    if release is None:
+        fetched = _fetch_latest_release()
+        release = fetched or {
             "latest_tag": "",
             "latest_title": "",
             "release_notes_url": "",
             "release_body": "",
             "published_at": "",
-            "update_available": False,
         }
-
-
-@router.get("/system/update-check")
-async def get_update_check():
-    return _get_cached_or_fetch(_UPDATE_CHECK_CACHE_KEY, _fetch_latest_release, _UPDATE_CHECK_TTL)
+        _cache.set(
+            _UPDATE_CHECK_CACHE_KEY,
+            release,
+            _UPDATE_CHECK_TTL if fetched else _UPDATE_CHECK_RETRY_TTL,
+        )
+    # The running version is never cached with the release: Redis outlives the update, and a cached
+    # "0.5.0" would keep offering the version that was just installed.
+    current_version = read_version()
+    return {
+        "current_version": current_version,
+        **release,
+        "update_available": update_service.is_newer(release["latest_tag"], current_version),
+    }
 
 
 def _table_counts():
@@ -158,60 +164,12 @@ async def get_database():
         }
 
 
-BACKUP_DIR = "/backups"
-
-
-def _perform_database_backup() -> dict:
-    """Runs mysqldump for every user database, writing timestamped .sql files to BACKUP_DIR.
-    Timestamped rather than a fixed `{db_name}.sql` -- the old fixed name meant a routine manual
-    backup could silently clobber a safety backup an in-progress update just took, since both
-    wrote to the same path. Raises HTTPException(500) on any failure (fail closed -- a caller
-    that needs a backup before proceeding, like the update flow, must never treat a failed backup
-    as a success)."""
-    with db_connection() as db:
-        cursor = db.cursor()
-        cursor.execute("SHOW DATABASES")
-        databases = [
-            row[0]
-            for row in cursor.fetchall()
-            if row[0] not in ("information_schema", "performance_schema", "mysql", "sys")
-        ]
-    if not databases:
-        databases = [MYSQL_DB]
-
-    os.makedirs(BACKUP_DIR, exist_ok=True)
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    files = []
-    for db_name in databases:
-        result = subprocess.run(
-            [
-                "mysqldump",
-                f"--host={MYSQL_DATABASE}",
-                f"--user={MYSQL_USER}",
-                f"--password={MYSQL_PSWD}",
-                db_name,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if result.returncode != 0:
-            logger.error(f"mysqldump failed for {db_name}: {result.stderr}")
-            raise HTTPException(status_code=500, detail=f"mysqldump failed for {db_name}")
-        filename = f"{BACKUP_DIR}/{db_name}_{timestamp}.sql"
-        with open(filename, "w") as f:
-            f.write(result.stdout)
-        files.append(filename)
-    return {"databases": databases, "timestamp": timestamp, "files": files}
-
-
 @router.post("/system/database/backup")
-async def backup_database(_perm=Depends(require_permission("system", "backup"))):
+def backup_database(_perm=Depends(require_permission("system", "backup"))):
+    # Not async: a large database takes minutes, and the event loop has to keep answering.
     try:
-        result = _perform_database_backup()
-        return {"message": "Database backup completed", "databases": result["databases"]}
-    except HTTPException:
-        raise
+        filename = update_service.back_up_database()
+        return {"message": "Database backup completed", "file": os.path.basename(filename)}
     except Exception as e:
         logger.error(f"Error backing up database: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -316,33 +274,17 @@ async def restart_service(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# Self-service update execution (todo/todo_selfservice_release_update.md). service-api never
-# runs `git`/`docker compose build` itself -- it only spawns a one-shot, never-`up -d`'d
-# `service-updater` container via its existing docker.sock (profiles: ["tools"] in
-# docker-compose.yml) and reports back whatever that container writes to the shared status file.
-STATUS_FILE_PATH = "/status/update_status.json"
-
-
-def _project_name() -> str:
-    return os.environ.get("COMPOSE_PROJECT_NAME", "alfr3d")
-
-
-def _read_update_status():
-    try:
-        with open(STATUS_FILE_PATH, "rb") as f:
-            return jsonutil.loads(f.read())
-    except (FileNotFoundError, jsonutil.JSONDecodeError):
-        return None
-
-
+# Self-service update execution (todo/todo_selfservice_release_update.md). service-api never runs
+# `git` or `docker compose build` itself: update_service.py starts a one-shot updater container and
+# reports whatever that container writes to the shared status file.
 @router.post("/system/update/start")
-async def start_update(
+def start_update(
     data: UpdateStartRequest,
+    background: BackgroundTasks,
     user: CurrentUser = Depends(require_permission("system", "update")),
 ):
     # Re-proving the caller's own password is the second checkpoint alongside the frontend's
-    # release-notes confirm dialog -- the same primitive /api/auth/change-password already uses,
-    # not new password infrastructure. Checked before anything else runs.
+    # release-notes confirm dialog. Checked before anything else runs.
     with db_connection() as db:
         cursor = db.cursor()
         cursor.execute("SELECT password_hash FROM user WHERE id = %s", (user.id,))
@@ -350,85 +292,24 @@ async def start_update(
     if not row or not password_utils.verify_password(data.current_password, row[0]):
         raise HTTPException(status_code=401, detail="Current password is incorrect")
 
-    current_status = _read_update_status()
-    if current_status and current_status.get("state") == "running":
+    tag = data.target_tag
+    if not update_service.TAG_RE.fullmatch(tag):
+        raise HTTPException(status_code=400, detail="That is not a release version")
+    # The same version is allowed: that is how an update that was cut off is finished.
+    if update_service.is_newer(read_version(), tag):
+        raise HTTPException(status_code=400, detail=f"{tag} is older than the running version")
+    if not update_service.claim(tag):
         raise HTTPException(status_code=409, detail="An update is already running")
 
-    host_repo_path = os.environ.get("HOST_REPO_PATH")
-    if not host_repo_path:
-        raise HTTPException(status_code=500, detail="HOST_REPO_PATH is not configured")
-
-    # Fail closed: no update starts without a good backup. Runs synchronously (mirrors
-    # /system/database/backup's own existing behavior) rather than being handed off to the
-    # updater container, since service-api already has DB credentials/network access and this
-    # reuses tested code instead of re-implementing mysqldump in bash.
-    try:
-        backup = _perform_database_backup()
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Pre-update database backup failed: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Pre-update database backup failed: {e}")
-
-    project_name = _project_name()
-    env = os.environ.copy()
-    env["DOCKER_HOST"] = "unix:///var/run/docker.sock"
-    try:
-        result = subprocess.run(
-            [
-                "docker",
-                "run",
-                "-d",
-                "--rm",
-                "--name",
-                f"{project_name}-updater-run",
-                # Mounted at the *same* path inside the container as on the host -- not /repo.
-                # docker compose (run from inside this container, but talking to the host's own
-                # daemon over the bind-mounted socket) resolves docker-compose.yml's own relative
-                # bind mounts (./nginx.conf, ./certs, ./setup/my.cnf) against its own cwd, and
-                # that resolved path is handed to the HOST daemon -- if cwd were /repo, the host
-                # would look for a literal /repo/nginx.conf on itself and (confirmed via a real
-                # dry-run) silently create an empty directory there instead, then fail trying to
-                # bind-mount that directory over the file nginx expects. Identical paths on both
-                # sides sidesteps the translation entirely.
-                "-v",
-                f"{host_repo_path}:{host_repo_path}",
-                "-v",
-                "/var/run/docker.sock:/var/run/docker.sock",
-                "-v",
-                f"{project_name}_update_status_data:/status",
-                "-e",
-                f"TARGET_TAG={data.target_tag}",
-                "-e",
-                f"BACKUP_TIMESTAMP={backup['timestamp']}",
-                "-e",
-                f"HOST_REPO_PATH={host_repo_path}",
-                f"{project_name}-service-updater:latest",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=20,
-            env=env,
-        )
-    except subprocess.SubprocessError as e:
-        logger.error(f"Failed to launch updater container: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to launch updater container: {e}")
-
-    if result.returncode != 0:
-        logger.error(f"Failed to launch updater container: {result.stderr}")
-        raise HTTPException(
-            status_code=500, detail=f"Failed to launch updater container: {result.stderr}"
-        )
-
-    return {"message": "Update started", "target_tag": data.target_tag}
+    # Starting the updater can take a minute the first time (its image is built), so it runs after
+    # the response. A failure there shows up in the status like any other failed step.
+    background.add_task(update_service.launch, tag)
+    return {"message": "Update started", "target_tag": tag}
 
 
 @router.get("/system/update/status")
-async def get_update_status():
-    status = _read_update_status()
-    if status is None:
-        return {"state": "idle"}
-    return status
+def get_update_status():
+    return update_service.current_status() or {"state": "idle"}
 
 
 async def broadcast_update_status():
@@ -436,9 +317,10 @@ async def broadcast_update_status():
     The ephemeral updater container has no FastAPI app of its own and can't call
     manager.broadcast() directly -- polling here keeps its job to exactly "run the update, write
     a file," nothing network-facing. Backs off to a slower interval when idle so this doesn't
-    burn CPU polling a static file between updates, which happen at most a few times a week."""
+    burn CPU polling a static file between updates, which happen a few times a week."""
+    loop = asyncio.get_running_loop()
     while True:
-        status = _read_update_status()
+        status = await loop.run_in_executor(None, update_service.current_status)
         interval = 15
         if status is not None:
             await manager.broadcast("update_status", status)

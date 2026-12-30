@@ -170,4 +170,39 @@ describe('UpdateBanner role gating', () => {
 
     await waitFor(() => expect(screen.getByText(/rolled back to the previous version/i)).toBeInTheDocument())
   })
+
+  const failedStatus = {
+    state: 'failed',
+    phase: 'build',
+    target_tag: 'v0.4.9',
+    message: 'v0.4.9 could not be built. The current version is still running.',
+    details: 'npm ERR! network',
+    updated_at: '2026-09-27T12:00:00Z',
+  }
+
+  it('offers another try of the same version after a failure, even with nothing newer to offer', async () => {
+    await loginAs('owner')
+    globalThis.fetch = mockFetchByUrl({ updateCheck: upToDateResponse, updateStatus: failedStatus })
+
+    renderBanner()
+    await waitFor(() => expect(screen.getByText(/could not be built/)).toBeInTheDocument())
+    expect(screen.getByText('npm ERR! network')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }))
+    expect(screen.getByText(/update to v0.4.9/i)).toBeInTheDocument()
+    expect(screen.getByText(/confirm your password to proceed/i)).toBeInTheDocument()
+  })
+
+  it('does not let an old success message hide the next release', async () => {
+    await loginAs('owner')
+    globalThis.fetch = mockFetchByUrl({
+      updateCheck: availableResponse,
+      updateStatus: { state: 'success', target_tag: 'v0.4.8', updated_at: '2026-09-01T12:00:00Z' },
+    })
+
+    renderBanner()
+
+    await waitFor(() => expect(screen.getByText(/is available/)).toBeInTheDocument())
+    expect(screen.queryByText(/updated to v0.4.8/i)).not.toBeInTheDocument()
+  })
 })
