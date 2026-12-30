@@ -39,8 +39,8 @@ OpenWeatherMap entities, its `sun` entities, `zone.home` and its device trackers
 for the wrong place (checked 2026-10-10: 15.9 C and 62 % humidity in HA while ALFR3D recorded 19.9 C
 and 40 % in Etobicoke at the same moment). They stay in the lake and in ha_states, flagged
 `describes_ha_home` in ha_entities, but are never used as the household's context. The fix is in
-Home Assistant (set its home location); `_ha_config.json` in the bronze table records the location
-HA reports and any later change, so the two regimes can be told apart.
+Home Assistant (set its home location); `_ha_config.json` (encrypted) in the bronze table records
+the location HA reports and any later change, so the two regimes can be told apart.
 
 Assumptions, stated so a violation is easy to spot:
 - Midnight-stamped points are Home Assistant's start-of-window anchors, not real changes (HA stamps
@@ -51,12 +51,12 @@ Assumptions, stated so a violation is easy to spot:
   snapshot), accurate to a couple of minutes, which is ample for "is it light outside".
 """
 
-import json
 import math
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from sa import ha_history
 from sa.sqlutil import sql_str
 from sa import context_registry, lake
 
@@ -173,8 +173,8 @@ def _ha_home_check(con, bronze, have):
     puts the household. One row; NULLs when either is unknown."""
     ha = None
     try:
-        ha = json.loads((bronze / "ha_state_history" / "_ha_config.json").read_text())["current"]
-    except (OSError, ValueError, KeyError):
+        ha = (ha_history.read_config_state(bronze / "ha_state_history") or {}).get("current")
+    except (OSError, ValueError, RuntimeError):  # RuntimeError: no secrets key available
         pass
     household = None
     if "snap_environment" in have:
