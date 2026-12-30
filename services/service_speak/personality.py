@@ -390,7 +390,8 @@ def get_owner_address(env_id=None):
         cursor.execute(
             "SELECT u.title, u.username FROM user u "
             "JOIN user_types ut ON u.type = ut.id "
-            "WHERE ut.type = 'owner' AND u.environment_id = %s LIMIT 1",
+            "WHERE ut.type IN ('technoking', 'owner') AND u.environment_id = %s "
+            "ORDER BY ut.type = 'technoking' DESC, u.id LIMIT 1",
             (env_id,),
         )
         row = cursor.fetchone()
