@@ -12,6 +12,9 @@ any other habit: a new predictor adds an entry to `OUTLOOKS`, a new kind of acti
 - `p` is the predictor's own probability for this half hour and kind of day, and `W` the comparable
   days behind it, at most `MAX_HISTORY_WEIGHT`, so a thinly evidenced habit moves faster.
 - accepting adds 1 to `accepted`; dismissing adds 1 to `dismissed`; "not useful" adds 2.
+- the owner's answer counts over a resident's to the same question, and settles it for the house;
+  a resident's no hides it for that resident, and is not counted until the night is over, so that
+  the owner can still say yes.
 - answers fade (half after `HALF_LIFE_DAYS`), so a habit that was turned down can come back.
 - answers together weigh at most half of `W`, the newest first, so a long record of accepts cannot
   drown new dismissals, and dismissals can always hide a card (a perfect p of 1.0 falls to 0.67).
@@ -35,6 +38,7 @@ from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from common import jsonutil  # noqa: E402
+from common.card_audience import OWNER_TYPES
 
 from sa import predictors, proposals
 from sa.learners.base import Inference, Profile
@@ -168,7 +172,8 @@ class Answers:
     votes: tuple = ()  # faded weights, newest first; negative for a dismissal
     times_accepted: int = 0
     times_dismissed: int = 0
-    last_at: object = None  # naive UTC
+    settled_at: object = None  # naive UTC of the last answer that settles it for the house
+    hidden_for: frozenset = frozenset()  # who has put tonight's question away for themselves only
 
 
 def subject_key(action, device_ids):
@@ -192,29 +197,47 @@ def _vote(action, detail):
 
 def tally(rows, now):
     """{(action type, device id): Answers} from `card_interactions` rows (subject_key, action,
-    detail, occurred_at) in any order; times are naive UTC. Answers inside ANSWER_QUIET_HOURS of
-    each other are one answer, the most negative: two surfaces show the same card, and a no must
-    never be lost."""
+    detail, occurred_at, user id, user type) in any order; times are naive UTC. Rows with no user
+    predate the API recording who answered and count as the owner's.
+
+    Answers inside ANSWER_QUIET_HOURS of each other are one answer. An owner's replaces a
+    resident's; between equals it is the most negative one, since two surfaces show the same card
+    and a no must never be lost."""
     quiet = timedelta(hours=ANSWER_QUIET_HOURS)
-    settled = defaultdict(list)  # habit -> [[first at, vote]]
-    last = {}
-    for key, action, detail, at in sorted(rows, key=lambda r: r[3]):
+    clusters = defaultdict(list)  # habit -> [[first at, vote, whether an owner's]]
+    settled, put_away = {}, defaultdict(set)
+    for key, action, detail, at, user_id, user_type in sorted(rows, key=lambda r: r[3]):
         vote = _vote(action, detail)
+        by_owner = user_id is None or user_type in OWNER_TYPES
         for habit in _parse_key(key):
-            last[habit] = at
+            clusters[habit]  # an answer without a vote still makes an entry
+            if by_owner or vote > 0:  # whoever accepts has had it done, which settles it too
+                settled[habit] = at
+            elif now - at < quiet:
+                put_away[habit].add(user_id)
             if not vote:
                 continue
-            if settled[habit] and at - settled[habit][-1][0] < quiet:
-                settled[habit][-1][1] = min(settled[habit][-1][1], vote)
-            else:
-                settled[habit].append([at, vote])
+            last = clusters[habit][-1] if clusters[habit] else None
+            if last is None or at - last[0] >= quiet:
+                clusters[habit].append([at, vote, by_owner])
+            elif by_owner and not last[2]:
+                last[1:] = vote, True
+            elif by_owner == last[2]:
+                last[1] = min(last[1], vote)
     out = {}
-    for habit, last_at in last.items():
+    for habit, answers in clusters.items():
         votes = tuple(
             vote * 0.5 ** ((now - at) / timedelta(days=HALF_LIFE_DAYS))
-            for at, vote in reversed(settled[habit])
+            for at, vote, by_owner in reversed(answers)
+            if by_owner or vote > 0 or now - at >= quiet
         )
-        out[habit] = Answers(votes, sum(v > 0 for v in votes), sum(v < 0 for v in votes), last_at)
+        out[habit] = Answers(
+            votes,
+            sum(v > 0 for v in votes),
+            sum(v < 0 for v in votes),
+            settled.get(habit),
+            frozenset(put_away[habit]),
+        )
     return out
 
 
@@ -272,7 +295,9 @@ def recommend(profiles, devices, answers, now_utc, zone):
             if card is None or cell is None or device["state"] != card.from_state:
                 continue
             answer = answers.get((action, device["id"]), Answers())
-            if answer.last_at and now_utc - answer.last_at < timedelta(hours=ANSWER_QUIET_HOURS):
+            if answer.settled_at and now_utc - answer.settled_at < timedelta(
+                hours=ANSWER_QUIET_HOURS
+            ):
                 continue
             score = confidence(cell["p"], cell["n"], answer)
             if score <= PROPOSE_AT:
@@ -310,12 +335,13 @@ def _history(answers):
 
 def cards(found):
     """One card per action type: things to do the same way at the same moment are one question. Its
-    confidence is that of its least certain part."""
+    confidence is that of its least certain part. Something a resident has already said no to
+    tonight gets a card of its own, so that it can stay hidden for them and nobody else."""
     groups = defaultdict(list)
     for r in found:
-        groups[r.proposal.action_type].append(r)
+        groups[r.proposal.action_type, r.answers.hidden_for].append(r)
     out = []
-    for action, group in groups.items():
+    for (action, hidden_for), group in groups.items():
         offer = ACTIONS[action]
         group.sort(key=lambda r: r.device_id)  # a stable text, whatever the scores do
         names = [r.device_name for r in group]
@@ -324,6 +350,7 @@ def cards(found):
                 "mode": RULE_ID,
                 "content": f"{offer.label} {_names(names)}?",
                 "priority": PRIORITY,
+                "hidden_for": sorted(hidden_for),
                 "data": {
                     "action_type": action,
                     "subject_key": subject_key(action, [r.device_id for r in group]),
@@ -399,7 +426,8 @@ def load_answers(conn, now_utc):
     """Rows for `tally`. A guest's answers are left out: guests do not shape what is learned."""
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT c.subject_key, c.action, c.detail, c.occurred_at FROM card_interactions c "
+        "SELECT c.subject_key, c.action, c.detail, c.occurred_at, c.user_id, t.type "
+        "FROM card_interactions c "
         "LEFT JOIN user u ON c.user_id = u.id LEFT JOIN user_types t ON u.type = t.id "
         "WHERE c.rule_id = %s AND c.action IN (%s, %s, %s, %s) AND c.occurred_at >= %s "
         "AND COALESCE(t.type, '') <> 'guest'",

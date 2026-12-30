@@ -13,8 +13,9 @@ from dependencies import (
     manager,
     ALFR3D_ENV_NAME,
 )
+import card_views
 from models import EnvironmentUpdate, MuteHoursUpdate
-from auth.dependencies import require_permission
+from auth.dependencies import get_viewer, require_permission
 
 logger = logging.getLogger("ApiLog")
 router = APIRouter(prefix="/api", tags=["environment"])
@@ -154,8 +155,10 @@ async def update_mute_hours(
 
 
 @router.get("/calendar/events")
-async def get_calendar_events():
+async def get_calendar_events(viewer=Depends(get_viewer)):
     try:
+        if not card_views.sees_calendar(viewer):
+            return _no_calendar_events()
         with db_connection() as db:
             cursor = db.cursor()
             today = datetime.now().date()
@@ -204,6 +207,11 @@ async def reset_environment(_perm=Depends(require_permission("environment", "res
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _no_calendar_events():
+    """What a screen the calendar does not belong to gets: an empty day."""
+    return {"events": [], "timezone": None}
+
+
 def _fetch_calendar_events_data():
     """Fetch calendar events from DB, returns {events, timezone} dict."""
     with db_connection() as db:
@@ -235,7 +243,12 @@ async def broadcast_calendar_events():
     while True:
         try:
             data = await asyncio.get_event_loop().run_in_executor(None, _fetch_calendar_events_data)
-            await manager.broadcast("calendar_events", data)
+            await manager.broadcast_views(
+                "calendar_events",
+                lambda viewer, data=data: (
+                    data if card_views.sees_calendar(viewer) else _no_calendar_events()
+                ),
+            )
         except Exception as e:
             logger.error(f"Error broadcasting calendar events: {str(e)}")
         await asyncio.sleep(300)

@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Disc3, Pause } from 'lucide-react';
-import { API_BASE_URL } from '../config';
-import socket from '../utils/socket';
 import TacticalPanelVariant1 from './TacticalPanelVariant1';
+import { useNowPlaying } from '../hooks/useNowPlaying';
 
 const formatMs = (ms) => {
   if (!ms || ms < 0) return '0:00';
@@ -14,65 +12,9 @@ const formatMs = (ms) => {
 };
 
 const NowPlayingCard = () => {
-  const [track, setTrack] = useState(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [deviceName, setDeviceName] = useState('');
-  const lastTrackIdRef = useRef(null);
-  const eventReceivedRef = useRef(false);
+  const { track, isPlaying, progress, deviceName } = useNowPlaying();
 
-  useEffect(() => {
-    let cancelled = false;
-
-    fetch(`${API_BASE_URL}/api/music/spotify/status`)
-      .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-      .then((state) => {
-        if (cancelled || state?.error || eventReceivedRef.current) return;
-        if (state.is_playing && state.item) {
-          lastTrackIdRef.current = state.item.id;
-          setTrack(state.item);
-          setIsPlaying(true);
-          setProgress(state.progress_ms || 0);
-          setDeviceName(state.device?.name || '');
-        } else {
-          setTrack(null);
-          setIsPlaying(false);
-        }
-      })
-      .catch(() => {});
-
-    const unsubscribe = socket.on('events', (events) => {
-      const music = [...(events || [])]
-        .reverse()
-        .find((event) => event?.type === 'audio' && 'track' in event);
-      if (!music) return;
-      eventReceivedRef.current = true;
-      if (music.is_playing && music.track) {
-        lastTrackIdRef.current = music.track.id;
-        setTrack(music.track);
-        setIsPlaying(true);
-        setProgress(music.track.progress_ms || 0);
-      } else {
-        setTrack(null);
-        setIsPlaying(false);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isPlaying) return undefined;
-    const interval = setInterval(() => {
-      setProgress((current) => current + 1000);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isPlaying, track?.id]);
-
-  if (!isPlaying || !track) {
+  if (!isPlaying) {
     return null;
   }
 

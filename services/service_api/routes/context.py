@@ -32,7 +32,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from common import db_connection, get_day_context
 from common.presence_utils import summarize_online_devices
 from common.day_mood import get_day_mood
-from auth.dependencies import require_permission
+from auth.dependencies import get_viewer, require_permission
 from dependencies import ALFR3D_ENV_NAME, get_producer
 
 logger = logging.getLogger("ApiLog")
@@ -162,7 +162,7 @@ def _record_deck_context(cursor, source, device_id, state, observed_at):
 
 @router.post("/context/surface-state")
 async def report_surface_state(
-    data: dict = None, _perm=Depends(require_permission("context", "surface_state"))
+    data: dict = None, user=Depends(require_permission("context", "surface_state"))
 ):
     """Upsert the launcher's currently-active surface into `config`."""
     try:
@@ -171,6 +171,7 @@ async def report_surface_state(
             "active_surface": data.get("active_surface"),
             "terminal_session_active": bool(data.get("terminal_session_active", False)),
             "updated_at": datetime.now(timezone.utc).isoformat(),
+            "user_id": user.id,  # whose phone: the card about it is theirs alone
         }
         with db_connection() as db:
             cursor = db.cursor()
@@ -194,7 +195,7 @@ async def report_surface_state(
 
 @router.post("/context/attention-telemetry")
 async def report_attention_telemetry(
-    data: dict = None, _perm=Depends(require_permission("context", "attention_telemetry"))
+    data: dict = None, user=Depends(require_permission("context", "attention_telemetry"))
 ):
     """Upsert the launcher's most recent attention-telemetry snapshot (unlock count, window
     switch count, per-category dwell time) into `config`, and also append it to
@@ -216,6 +217,7 @@ async def report_attention_telemetry(
             "window_start_ms": window_start_ms,
             "window_end_ms": window_end_ms,
             "reported_at": reported_at.isoformat(),
+            "user_id": user.id,  # whose phone: the cards about it are theirs alone
         }
         with db_connection() as db:
             cursor = db.cursor()
@@ -223,7 +225,7 @@ async def report_attention_telemetry(
             cursor.execute(
                 "INSERT INTO attention_telemetry_history "
                 "(unlock_count, switch_count, dwell_by_category_ms, window_start_ms, "
-                "window_end_ms, reported_at) VALUES (%s, %s, %s, %s, %s, %s)",
+                "window_end_ms, reported_at, user_id) VALUES (%s, %s, %s, %s, %s, %s, %s)",
                 (
                     unlock_count,
                     switch_count,
@@ -231,6 +233,7 @@ async def report_attention_telemetry(
                     window_start_ms,
                     window_end_ms,
                     reported_at,
+                    user.id,
                 ),
             )
             db.commit()
@@ -561,7 +564,9 @@ def _card_interaction_extras(data, action):
 
 @router.post("/context/card-interaction")
 async def report_card_interaction(
-    data: dict = None, user=Depends(require_permission("context", "card_interaction"))
+    data: dict = None,
+    user=Depends(require_permission("context", "card_interaction")),
+    viewer=Depends(get_viewer),
 ):
     """Record a `card_interactions` row for one situational-awareness card
     (SA-1). Card identity is `(rule_id, subject_key)` -- see
@@ -588,10 +593,14 @@ async def report_card_interaction(
     says nothing about how long a card was actually on screen. The suppression pass in
     service_sa ignores `impression` rows.
 
+    A shared screen cannot answer, whoever is signed in there (403).
+
     Feedback semantics: `acked` is the checkmark ("got it", a mild positive that clears the card),
     `dismissed` is a swipe-away (neutral, "seen, no comment"), `not_useful` is the one clearly
     negative action, with an optional reason in `detail` (see `_NOT_USEFUL_REASONS`).
     """
+    if viewer.shared:
+        raise HTTPException(status_code=403, detail="Cards cannot be answered on a shared screen")
     try:
         data = data or {}
         rule_id = data.get("rule_id")

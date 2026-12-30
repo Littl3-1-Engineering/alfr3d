@@ -1,5 +1,8 @@
 # Docker Compose configuration for ALFR3D services
 # Enable BuildKit for faster builds: export DOCKER_BUILDKIT=1
+# The database, cache, message bus and routing engine have no login of their own (or a weak default),
+# so their ports are published on this machine only. The host-network services reach them through
+# localhost. INFRA_BIND_ADDRESS=0.0.0.0 publishes them to the whole network again.
 services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.4.0
@@ -8,7 +11,7 @@ services:
       ZOOKEEPER_CLIENT_PORT: ${ZOOKEEPER_CLIENT_PORT}
       ZOOKEEPER_TICK_TIME: ${ZOOKEEPER_TICK_TIME}
     ports:
-      - "${ZOOKEEPER_CLIENT_PORT}:${ZOOKEEPER_CLIENT_PORT}"
+      - "${INFRA_BIND_ADDRESS:-127.0.0.1}:${ZOOKEEPER_CLIENT_PORT}:${ZOOKEEPER_CLIENT_PORT}"
     # Named, not the image's own anonymous VOLUMEs. Kafka's topic metadata, consumer group
     # registry and broker registration all live in ZK's data dir, so an anonymous volume put
     # the whole event bus one `down -v` (or `up -V`) away from silently starting empty.
@@ -33,6 +36,10 @@ services:
     # Kafka depends on Zookeeper for cluster coordination and metadata management
     depends_on:
       - zookeeper
+    # Waits for the previous broker's registration to expire, then starts Kafka as usual.
+    command: [ "bash", "/kafka_start.sh" ]
+    # The default 10 s is too short for a clean shutdown on a small machine.
+    stop_grace_period: 60s
     environment:
       - KAFKA_BROKER_ID=${KAFKA_BROKER_ID}
       - KAFKA_ZOOKEEPER_CONNECT=${KAFKA_ZOOKEEPER_CONNECT}
@@ -49,23 +56,26 @@ services:
       - KAFKA_LOG_FLUSH_INTERVAL_MESSAGES=1
       - KAFKA_LOG_FLUSH_INTERVAL_MS=1000
     ports:
-      - "9092:9092"
+      - "${INFRA_BIND_ADDRESS:-127.0.0.1}:9092:9092"
     # Same reasoning as zookeeper above: this holds every topic's log segments and the
     # __consumer_offsets partitions, and was on an anonymous volume until 2026-09-22.
     volumes:
       - kafka_data:/var/lib/kafka/data
-    # Healthcheck ensures Kafka is ready to accept connections
+      - ./setup/kafka_start.sh:/kafka_start.sh:ro
+    # Healthcheck ensures Kafka is ready to accept connections. The start period covers the wait in
+    # kafka_start.sh; a check that passes sooner counts at once.
     healthcheck:
       test: [ "CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list" ]
       interval: 10s
-      timeout: 5s
+      timeout: 15s
       retries: 5
+      start_period: 120s
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "${INFRA_BIND_ADDRESS:-127.0.0.1}:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -83,7 +93,7 @@ services:
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PSWD}
     ports:
-      - "3306:3306"
+      - "${INFRA_BIND_ADDRESS:-127.0.0.1}:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./setup/my.cnf:/etc/mysql/conf.d/slow_query.cnf
@@ -167,6 +177,9 @@ services:
       - .:/project:ro
       - db_backups:/backups
       - update_status_data:/status:ro
+      # The host's network counters, read-only: /proc inside the container shows the
+      # host's CPU, memory and disks but only the container's own network (host_metrics.py).
+      - /proc/1/net:/host/net:ro
     privileged: true
     env_file: .env
     environment:
@@ -375,7 +388,7 @@ services:
     command: >
       osrm-routed --algorithm mld /data/${ROUTING_REGION_NAME:-region}.osrm
     ports:
-      - "5005:5000"
+      - "${INFRA_BIND_ADDRESS:-127.0.0.1}:5005:5000"
     volumes:
       - ./routing_data:/data
     # The image really does lack curl/wget/nc (verified 2026-09-22, superseding an earlier
@@ -466,7 +479,7 @@ services:
       MYSQL_ROOT_PASSWORD: testrootpassword  # pragma: allowlist secret -- ephemeral CI-only db, not a real credential
       MYSQL_DATABASE: test_alfr3d_db
     ports:
-      - "3307:3306"
+      - "${INFRA_BIND_ADDRESS:-127.0.0.1}:3307:3306"
     healthcheck:
       test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
       timeout: 20s

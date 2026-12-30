@@ -116,10 +116,11 @@ class TestDefaults:
 class TestPromotion:
     def test_only_the_owner_promotes_and_guests_never(self):
         policy = proposals.Policy()
-        for role in ("guest", "resident", "technoking", "", None):
+        for role in ("guest", "resident", "", None):
             with pytest.raises(PermissionError):
                 policy.promote(KEY, 1, "someone", role, EVIDENCE, NOW)
         assert policy.level("switch_on") == 0 and policy.log == []
+        assert policy.promote(KEY, 1, "someone", "technoking", EVIDENCE, NOW).level == 1
 
     def test_promotion_needs_the_evidence_the_owner_was_shown(self):
         with pytest.raises(ValueError, match="evidence"):

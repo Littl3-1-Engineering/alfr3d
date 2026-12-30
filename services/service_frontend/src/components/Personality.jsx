@@ -27,7 +27,7 @@ const usePersonality = () => {
 
   const fetchPersonality = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/personality`);
+      const response = await apiFetch(`${API_BASE_URL}/api/personality`);
       if (response.ok) {
         const data = await response.json();
         setPersonality(data);
@@ -39,7 +39,7 @@ const usePersonality = () => {
 
   const fetchPresets = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/personality/presets`);
+      const response = await apiFetch(`${API_BASE_URL}/api/personality/presets`);
       if (response.ok) {
         const data = await response.json();
         setPresets(data);
@@ -51,7 +51,7 @@ const usePersonality = () => {
 
   const fetchLlmConfig = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/personality/llm-config`);
+      const response = await apiFetch(`${API_BASE_URL}/api/personality/llm-config`);
       if (response.ok) {
         const data = await response.json();
         // The API never returns the actual key (it's a secret) -- only whether one is
@@ -66,7 +66,7 @@ const usePersonality = () => {
 
   const fetchContext = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/personality/context`);
+      const response = await apiFetch(`${API_BASE_URL}/api/personality/context`);
       if (response.ok) {
         const data = await response.json();
         setLlmCallsToday(data.llm_calls_today ?? null);
@@ -171,7 +171,7 @@ const useQuips = () => {
       const url = categoryFilter && categoryFilter !== 'all'
         ? `${API_BASE_URL}/api/quips?category=${encodeURIComponent(categoryFilter)}`
         : `${API_BASE_URL}/api/quips`;
-      const response = await fetch(url);
+      const response = await apiFetch(url);
       const data = await response.json();
       setQuips(data);
     } catch (error) {
