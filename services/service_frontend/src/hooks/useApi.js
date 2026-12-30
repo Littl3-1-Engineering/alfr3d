@@ -6,7 +6,7 @@ export const useRoutines = () => {
   return useQuery({
     queryKey: ['routines'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/routines`);
+      const response = await apiFetch(`${API_BASE_URL}/api/routines`);
       if (!response.ok) throw new Error('Failed to fetch routines');
       return response.json();
     }
@@ -68,7 +68,7 @@ export const useIotDevices = () => {
   return useQuery({
     queryKey: ['iot-devices'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/iot/devices`);
+      const response = await apiFetch(`${API_BASE_URL}/api/iot/devices`);
       if (!response.ok) throw new Error('Failed to fetch IoT devices');
       return response.json();
     }
@@ -79,7 +79,7 @@ export const useDevices = () => {
   return useQuery({
     queryKey: ['devices'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/devices`);
+      const response = await apiFetch(`${API_BASE_URL}/api/devices`);
       if (!response.ok) throw new Error('Failed to fetch devices');
       return response.json();
     }
@@ -90,7 +90,7 @@ export const useUsers = () => {
   return useQuery({
     queryKey: ['users'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/users`);
+      const response = await apiFetch(`${API_BASE_URL}/api/users`);
       if (!response.ok) throw new Error('Failed to fetch users');
       return response.json();
     }
@@ -101,7 +101,7 @@ export const usePersonality = () => {
   return useQuery({
     queryKey: ['personality'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/personality`);
+      const response = await apiFetch(`${API_BASE_URL}/api/personality`);
       if (!response.ok) throw new Error('Failed to fetch personality');
       return response.json();
     }
@@ -112,7 +112,7 @@ export const usePersonalityPresets = () => {
   return useQuery({
     queryKey: ['personality', 'presets'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/personality/presets`);
+      const response = await apiFetch(`${API_BASE_URL}/api/personality/presets`);
       if (!response.ok) throw new Error('Failed to fetch presets');
       return response.json();
     }
@@ -123,7 +123,7 @@ export const useLlmConfig = () => {
   return useQuery({
     queryKey: ['llm-config'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/personality/llm-config`);
+      const response = await apiFetch(`${API_BASE_URL}/api/personality/llm-config`);
       if (!response.ok) throw new Error('Failed to fetch LLM config');
       return response.json();
     }
@@ -152,7 +152,7 @@ export const useQuips = () => {
   return useQuery({
     queryKey: ['quips'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/quips`);
+      const response = await apiFetch(`${API_BASE_URL}/api/quips`);
       if (!response.ok) throw new Error('Failed to fetch quips');
       return response.json();
     }
@@ -214,7 +214,7 @@ export const useIntegrationStatus = () => {
   return useQuery({
     queryKey: ['integrations'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/integrations/status`);
+      const response = await apiFetch(`${API_BASE_URL}/api/integrations/status`);
       if (!response.ok) throw new Error('Failed to fetch integration status');
       return response.json();
     }
@@ -225,7 +225,7 @@ export const useIotStatus = () => {
   return useQuery({
     queryKey: ['iot-status'],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/iot/status`);
+      const response = await apiFetch(`${API_BASE_URL}/api/iot/status`);
       if (!response.ok) throw new Error('Failed to fetch IoT status');
       return response.json();
     }
@@ -244,7 +244,7 @@ export const useKanjiToday = (enabled = true) => {
     refetchInterval: KANJI_REFRESH_MS,
     retry: false,
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/api/kanji/today`);
+      const response = await apiFetch(`${API_BASE_URL}/api/kanji/today`);
       if (!response.ok) throw new Error('No kanji quote available');
       return response.json();
     }

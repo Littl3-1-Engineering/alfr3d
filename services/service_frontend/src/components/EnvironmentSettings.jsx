@@ -30,7 +30,7 @@ const EnvironmentSettings = () => {
 
   const fetchMuteHours = async () => {
     try {
-      const response = await fetch(API_BASE_URL + '/api/environment/mute-hours');
+      const response = await apiFetch(API_BASE_URL + '/api/environment/mute-hours');
       if (response.ok) {
         setMuteHours(await response.json());
       }
@@ -59,7 +59,7 @@ const EnvironmentSettings = () => {
 
   const fetchEnvironment = async () => {
     try {
-      const response = await fetch(API_BASE_URL + '/api/environment');
+      const response = await apiFetch(API_BASE_URL + '/api/environment');
       const data = await response.json();
       setEnvironment(prev => ({ ...prev, ...data }));
     } catch (error) {

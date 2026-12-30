@@ -212,6 +212,7 @@ CREATE TABLE `calendar_events` (
 CREATE TABLE `integrations_tokens` (
   `id` INTEGER UNIQUE AUTO_INCREMENT, -- Primary key, unique identifier for token
   `integration_type` VARCHAR(64) NOT NULL, -- Type of integration (e.g., gmail, calendar)
+  `user_id` INTEGER NULL DEFAULT NULL, -- Whose account it is (user.id); NULL counts as the main owner's
   `access_token` TEXT NULL DEFAULT NULL, -- OAuth access token
   `refresh_token` TEXT NULL DEFAULT NULL, -- OAuth refresh token
   `expires_at` DATETIME NULL DEFAULT NULL, -- Token expiration time
@@ -296,20 +297,15 @@ END;;
 DELIMITER ;
 
 -- Event to cleanup old device history daily
-DELIMITER ;
 CREATE EVENT `cleanup_device_history_event`
 ON SCHEDULE EVERY 1 DAY
 DO
    DELETE FROM device_history WHERE timestamp < DATE_SUB(NOW(), INTERVAL 180 DAY);
-DELIMITER ;;
 
 CREATE EVENT `cleanup_calendar_events_event`
 ON SCHEDULE EVERY 1 DAY
 DO
    DELETE FROM calendar_events WHERE end_time < DATE_SUB(NOW(), INTERVAL 24 HOUR);
-DELIMITER ;;
-
-DELIMITER ;
 
 -- ---
 -- set dome initial values
@@ -329,7 +325,8 @@ INSERT INTO `device_types` (`id`, `type`) VALUES ('3', 'guest');
 INSERT INTO `device_types` (`id`, `type`) VALUES ('4', 'light');
 INSERT INTO `device_types` (`id`, `type`) VALUES ('5', 'resident');
 
-INSERT INTO `user` (`id`, `username`, `email`, `password_hash`, `about_me`, `last_online`, `created_at`, `state`, `type`, `environment_id`) VALUES ('1', 'athos', 'athos@littl31.com', 'pbkdf2:sha256:260000$EVLamhqzR2ib572V$29ecaf8e9ef809496eebf2cc1dafc1c865e0efa0184a89dcca63492ced5290bf', '', '1000-01-01 00:00:00', NOW(), 1, 1, 1);
+-- No people are seeded: the first person to open the web app creates the owner account.
+-- `unknown` is the placeholder owner of devices nobody has claimed; it can never sign in.
 INSERT INTO `user` (`id`, `username`, `email`, `password_hash`, `about_me`, `last_online`, `created_at`, `state`, `type`, `environment_id`) VALUES ('2', 'unknown', '', '', '', '1000-01-01 00:00:00', NOW(), 1, 3, 1);
 INSERT INTO `environment` (`name`) VALUES ('test');
 

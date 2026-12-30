@@ -1,3 +1,54 @@
+# Release v0.6.0
+
+## Release Name: House Rules
+
+### Before you update:
+- **Sign in on every screen and phone.** Reading anything now needs a signed-in user. A wall display
+  that nobody signs in to stops showing data until someone does. `ALFR3D_OPEN_READS=true` in `.env`
+  restores the old behaviour, only for a network you trust.
+- **Change the old admin password.** Databases created by v0.5.0 or earlier contain a seeded admin
+  account whose password hash is public. The API logs a `SECURITY` warning at startup until that
+  password is changed.
+- **Turn on personal cards.** An existing install keeps one shared card list until
+  `ALFR3D_CARD_VIEWS=on` is added to `.env`. New installs have it from `.env.example`.
+- **Internal ports are local.** MySQL, Redis, Kafka, Zookeeper and the routing engine listen on
+  127.0.0.1 only. Anything on another machine that connects to them directly stops working unless
+  `INFRA_BIND_ADDRESS` is set.
+- **Deck.** Deck 1.2.6 and older still connect, but show house data only while signed in.
+- Migrations 0062 to 0066 run as part of the update. 0062 drops the retired `entity_baselines`
+  table.
+
+### Notes:
+- **Feature:** new home page. One sentence about what needs you, with its answer as a button, a dial
+  of the day, and the house beside it. Answers can be undone for 10 seconds. It has its own layouts
+  for phones, tablets, desktops and shared screens, and plays Spotify through the same player as
+  Matrix. The menu is Home, Nexus, Domain and Matrix.
+- **Feature:** cards per person, with the owner first. Mail, calendar and phone cards go only to the
+  person they belong to, a dismissal hides a card only for whoever dismissed it, and guests and
+  shared screens can read cards but not answer them. The owner's answer to a suggestion settles it
+  for the house for 12 hours. Migration 0066.
+- **Feature:** recommendation cards. When a learned habit is more than 80% likely, a card offers to
+  do it. Accepting raises that habit's confidence and dismissing lowers it.
+- **Feature:** system health map in Matrix, System, in place of the system monitor: the host, its
+  containers, cloud services and the devices in the home, with what depends on what. Owner only.
+  Pending OS updates and the backup age appear after the next `setup/host_usage.sh` cron run.
+- **Feature:** `backup_health` card when the daily database backup goes stale; TLS certificate
+  expiry in `/api/health`; `scripts/renew_tailscale_cert.sh` with a daily systemd timer.
+- **Feature:** groundwork for acting on its own: a nightly discovery screen, a context ledger,
+  autonomy policy tables and an owner-only Teach-me read API. No learned action runs without someone's tap.
+  Migrations 0063 to 0065.
+- **Security:** every read under `/api/` and the `/ws` socket needs a signed-in user; no account is
+  seeded, so first-run owner setup works on a new install; camera stream URLs are encrypted at rest;
+  `orjson` is replaced over unfixed advisories; the email card asks Gmail for headers only.
+- **Fix:** Kafka waits for its old registration to expire instead of failing its first start after a
+  hard stop, and `service-user` no longer rereads its whole topic on every restart.
+- **Fix:** routines can switch Home Assistant lamps (`iot_on` and `iot_off` actions); presence is
+  scored on whether it was right; the lamp predictor looks at the household's own changes and
+  ignores what routines did.
+- **Fix:** LAN device names are found through the gateway and mDNS; Kafka messages are decoded as
+  UTF-8; map tiles moved from CARTO to Esri.
+- **Chore:** the situational-awareness engine is split into modules; dependency updates.
+
 # Release v0.5.0
 
 ## Release Name: Learning Curve
