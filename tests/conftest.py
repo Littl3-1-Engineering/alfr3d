@@ -138,9 +138,11 @@ def frontend_app():
 @pytest.fixture(scope="session")
 def frontend_client(frontend_app):
     """FastAPI TestClient for frontend tests."""
+    from auth import jwt_utils
     from fastapi.testclient import TestClient
 
-    return TestClient(frontend_app)
+    token = jwt_utils.create_access_token(1, "owner")
+    return TestClient(frontend_app, headers={"Authorization": f"Bearer {token}"})
 
 
 @pytest.fixture(scope="session")

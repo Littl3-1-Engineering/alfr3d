@@ -177,10 +177,10 @@ const DeviceRegistry = () => {
   const fetchData = async () => {
     try {
       const [devicesRes, usersRes, typesRes, iotRes] = await Promise.all([
-        fetch(API_BASE_URL + '/api/devices'),
-        fetch(API_BASE_URL + '/api/users'),
-        fetch(API_BASE_URL + '/api/device-types'),
-        fetch(API_BASE_URL + '/api/iot/devices'),
+        apiFetch(API_BASE_URL + '/api/devices'),
+        apiFetch(API_BASE_URL + '/api/users'),
+        apiFetch(API_BASE_URL + '/api/device-types'),
+        apiFetch(API_BASE_URL + '/api/iot/devices'),
       ]);
 
       const devicesData = await devicesRes.json();
