@@ -8,8 +8,9 @@ snapshot of whatever the real data happened to produce.
 
 import math
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -179,7 +180,7 @@ class TestProfileTerms:
 
         assert presence.coverage_of(rows, REF) == pytest.approx(0.5, abs=0.01)
 
-    def test_source_quality_is_sighting_density_against_a_steady_phone(self):
+    def test_without_known_nights_source_quality_is_the_sighting_density(self):
         start = datetime(2026, 10, 1, 12, 0)
         steady = [(start, start + timedelta(minutes=99), 94)]  # ~0.94/min
         sleepy = [(start, start + timedelta(minutes=99), 30)]  # a phone that naps
@@ -188,6 +189,59 @@ class TestProfileTerms:
         assert presence.source_quality_of(sleepy, REF) == pytest.approx(0.33, abs=0.03)
         assert presence.source_quality_of([], REF) == presence.QUALITY_FLOOR
         assert presence.source_quality_of([(start, start, 1)], REF) >= presence.QUALITY_FLOOR
+
+    @staticmethod
+    def _nights(count, gap_hours=0.0, sightings=30, zone="America/Toronto"):
+        """`count` nights up to REF at home 21:00-08:00 local, unseen from 02:00 for `gap_hours`."""
+        tz, out = ZoneInfo(zone), []
+        for back in range(count):
+            midnight = datetime.combine(REF - timedelta(days=back), datetime.min.time())
+            edges = [midnight + timedelta(hours=h) for h in (-3, 2, 2 + gap_hours, 8)]
+            a, b, c, d = (
+                e.replace(tzinfo=tz).astimezone(timezone.utc).replace(tzinfo=None) for e in edges
+            )
+            out += [(a, b - timedelta(minutes=1), sightings), (c, d, sightings)]
+        return out
+
+    def test_a_phone_rarely_seen_but_never_wrongly_away_is_trusted(self):
+        nights = self._nights(20, sightings=5)
+
+        assert presence._sighting_density(nights, REF) < 0.1
+        assert presence.source_quality_of(nights, REF) == pytest.approx(1.0)
+
+    def test_a_night_wrongly_read_as_away_costs_its_share(self):
+        chatty = self._nights(20, gap_hours=3, sightings=600)  # 3 of the 6 hours missed
+
+        assert presence.night_accuracy(chatty, REF) == (pytest.approx(0.5, abs=0.01), 20)
+        assert presence.source_quality_of(chatty, REF) == pytest.approx(0.5, abs=0.01)
+
+    def test_a_night_away_is_not_an_error(self):
+        # Out from 23:00 and back at noon: nothing says the person was home, so it is not judged.
+        away = [(s, e, n) for s, e, n in self._nights(20)][:16]
+        whole = presence.night_accuracy(away, REF)
+        midnight = datetime.combine(REF - timedelta(days=12), datetime.min.time())
+        out = [(midnight + timedelta(hours=1), midnight + timedelta(hours=3), 100)]  # 21-23 local
+
+        assert whole == (pytest.approx(1.0), 8)
+        assert presence.night_accuracy(away + out, REF) == whole
+
+    def test_too_few_known_nights_fall_back_to_density(self):
+        few = self._nights(presence.MIN_KNOWN_NIGHTS - 1, sightings=5)
+
+        assert presence.source_quality_of(few, REF) == presence.QUALITY_FLOOR
+        assert presence.source_quality_of(self._nights(presence.MIN_KNOWN_NIGHTS), REF) == 1.0
+
+    def test_source_quality_does_not_look_past_ref(self):
+        nights = self._nights(20)
+        later = [(s + timedelta(days=9), e + timedelta(days=9), n) for s, e, n in nights[:8]]
+
+        assert presence.night_accuracy(nights + later, REF) == presence.night_accuracy(nights, REF)
+
+    def test_nights_are_local(self):
+        nights = self._nights(20, gap_hours=3, zone="Asia/Tokyo")
+
+        assert presence.night_accuracy(nights, REF, "Asia/Tokyo")[1] == 20
+        assert presence.night_accuracy(nights, REF)[1] == 0
 
     def test_stability_is_full_when_the_recent_past_was_no_harder_to_predict(self):
         stability, detail = presence.stability_of(

@@ -7,8 +7,9 @@ class MockWebSocket {
   static CLOSED = 3
   static instances = []
 
-  constructor(url) {
+  constructor(url, protocols) {
     this.url = url
+    this.protocols = protocols
     this.readyState = MockWebSocket.OPEN
     this.onopen = null
     this.onclose = null
@@ -40,9 +41,12 @@ class MockWebSocket {
 describe('socket client', () => {
   let socket
 
+  let authStore
+
   async function loadSocket() {
     vi.resetModules()
     vi.stubGlobal('WebSocket', MockWebSocket)
+    authStore = await import('./authStore')
     const mod = await import('./socket')
     return mod.socket
   }
@@ -140,6 +144,26 @@ describe('socket client', () => {
     expect(MockWebSocket.instances).toHaveLength(socket.maxReconnectAttempts + 1)
   })
 
+  it('offers the access token as a subprotocol, never in the url', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ access_token: 'a.b.c', refresh_token: 'r' }),
+    })))
+    socket.connect()
+    expect(MockWebSocket.instances[0].protocols).toBeUndefined()
+    MockWebSocket.instances[0].readyState = MockWebSocket.CLOSED
+
+    // signing in reconnects by itself
+    await authStore.login({ username: 'u', password: 'p' })
+    expect(MockWebSocket.instances).toHaveLength(2)
+    expect(MockWebSocket.instances[1].protocols).toEqual(['alfr3d.bearer', 'a.b.c'])
+    expect(MockWebSocket.instances[1].url).not.toContain('a.b.c')
+
+    // signing out drops the authenticated socket
+    await authStore.logout()
+    expect(MockWebSocket.instances[1].readyState).toBe(MockWebSocket.CLOSED)
+  })
+
   it('close tears down the socket and clears connection state', () => {
     socket.connect()
     MockWebSocket.emitOpen(MockWebSocket.instances[0])
@@ -147,5 +171,12 @@ describe('socket client', () => {
     expect(MockWebSocket.instances[0].readyState).toBe(MockWebSocket.CLOSED)
     expect(socket.isConnected).toBe(false)
     expect(socket.socket).toBeNull()
+  })
+
+  it('a shared screen says so when it connects', () => {
+    localStorage.setItem('alfr3d.sharedScreen', 'true')
+    socket.connect()
+    localStorage.removeItem('alfr3d.sharedScreen')
+    expect(MockWebSocket.instances[0].url).toMatch(/\/ws\?screen=shared$/)
   })
 })

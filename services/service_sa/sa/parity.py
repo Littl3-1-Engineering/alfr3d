@@ -62,11 +62,14 @@ from sa.learners import (
 #   2026-11-15: device-rhythm availability flags began using the stability of the day type they
 #               fire on (2026-11-14); event-rate `play_start` profiles halved at the next refit
 #               after the now-playing de-duplication (2026-11-15), so rates start 2026-11-16.
+#   2026-12-28: source quality became the share of known-home nights presence got right (PR #548),
+#               deployed the evening of 2026-12-27 before that night's 22:30 local fit. Presence,
+#               stay and daytime use it.
 MATCHING_INPUTS_SINCE = {
-    presence.NAME: date(2026, 11, 2),
-    daytime.NAME: date(2026, 11, 2),
+    presence.NAME: date(2026, 12, 28),
+    daytime.NAME: date(2026, 12, 28),
     household_day.NAME: date(2026, 11, 2),
-    stay.NAME: date(2026, 11, 19),
+    stay.NAME: date(2026, 12, 28),
     scalar.NAME: date(2026, 11, 19),
     rates.NAME: date(2026, 11, 16),
     device_rhythm.NAME: date(2026, 11, 15),

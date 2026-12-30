@@ -12,6 +12,7 @@ import { getSunAngle, getMoonAngle, getSunAltitude, getMoonAltitude } from '../u
 import { useTheme } from '../utils/useTheme';
 import socket from '../utils/socket';
 import { statusTier } from '../utils/containerStatus';
+import { apiFetch } from '../utils/apiClient';
 
 // --- A simplified Satellite component ---
 const Satellite = ({ radius, angle, size, color, glowColor, opacity = 1, children }) => {
@@ -369,7 +370,7 @@ const Core = ({
   }, []);
 
   useEffect(() => {
-    fetch(API_BASE_URL + '/api/environment')
+    apiFetch(API_BASE_URL + '/api/environment')
       .then(response => response.ok ? response.json() : null)
       .then(data => {
         if (data && data.latitude != null && data.longitude != null) {
@@ -382,7 +383,7 @@ const Core = ({
 
   const fetchContainers = async () => {
     try {
-      const response = await fetch(API_BASE_URL + '/api/containers');
+      const response = await apiFetch(API_BASE_URL + '/api/containers');
       if (response.ok) {
         const data = await response.json();
         setContainers(data);
@@ -398,7 +399,7 @@ const Core = ({
 
   const fetchUsers = async () => {
     try {
-      const response = await fetch(API_BASE_URL + '/api/users?online=true');
+      const response = await apiFetch(API_BASE_URL + '/api/users?online=true');
       if (response.ok) {
         const data = await response.json();
         setUsers(data);
@@ -414,7 +415,7 @@ const Core = ({
 
   const fetchDevices = async () => {
     try {
-      const response = await fetch(API_BASE_URL + '/api/devices');
+      const response = await apiFetch(API_BASE_URL + '/api/devices');
       if (response.ok) {
         const data = await response.json();
         setDevices(data);
@@ -491,7 +492,7 @@ const Core = ({
   }, [isIntroFinished]);
 
   const refreshHealth = () => {
-    fetch(API_BASE_URL + '/api/health')
+    apiFetch(API_BASE_URL + '/api/health')
       .then(response => response.ok ? response.json() : null)
       .then(data => data && setHealth(data))
       .catch(() => {});

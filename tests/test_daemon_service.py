@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 from datetime import datetime, timedelta, timezone
 
-import orjson
+from common import jsonutil
 
 
 def _make_frame(**overrides):
@@ -205,7 +205,7 @@ class TestCalendarSync:
         mock_producer.send.assert_called_once()
         topic, payload = mock_producer.send.call_args.args
         assert topic == "event-stream"
-        published = orjson.loads(payload)
+        published = jsonutil.loads(payload)
         assert published["subject_type"] == "calendar_event"
         assert published["subject_id"] == "Test Event"
         assert published["verb"] == "created"
@@ -397,7 +397,7 @@ class TestCalendarSync:
 
         mock_producer.send.assert_called_once()
         _topic, payload = mock_producer.send.call_args.args
-        published = orjson.loads(payload)
+        published = jsonutil.loads(payload)
         assert published["subject_id"] == "Cancelled Meeting"
         assert published["verb"] == "removed"
 
@@ -432,7 +432,7 @@ class TestSyncCalendarRoutine:
         mock_producer.send.assert_called_once()
         topic, payload = mock_producer.send.call_args.args
         assert topic == "integrations"
-        assert orjson.loads(payload) == {"type": "calendar", "action": "sync"}
+        assert jsonutil.loads(payload) == {"type": "calendar", "action": "sync"}
 
     @patch("services.service_daemon.alfr3ddaemon.get_producer")
     def test_no_producer_is_a_noop(self, mock_get_producer):
@@ -1159,7 +1159,7 @@ class TestCheckMuteDeckRelay:
         facets = {"power": {"is_charging": True}}
         if relay is not None:
             facets["speech"] = {"relay_enabled": relay}
-        return orjson.dumps(
+        return jsonutil.dumps(
             {"devices": {"dev-1": {"facets": facets, "observed_at": observed.isoformat()}}}
         ).decode()
 

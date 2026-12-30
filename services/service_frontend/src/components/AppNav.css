@@ -1,0 +1,91 @@
+.app-nav {
+  --nav-line: color-mix(in srgb, var(--theme-text-secondary) 26%, var(--theme-background));
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px 36px;
+  height: 72px;
+  padding: 0 clamp(20px, 4vw, 56px);
+  background: var(--theme-background);
+  border-bottom: 1px solid var(--nav-line);
+  color: var(--theme-text-primary);
+  font-weight: 500;
+}
+
+.app-nav__name { margin-right: auto; font-size: 22px; font-weight: 600; }
+.app-nav__places { display: flex; gap: 28px; align-self: stretch; }
+
+.app-nav__places a {
+  display: flex;
+  align-items: center;
+  padding: 3px 4px 0;
+  border-bottom: 3px solid transparent;
+  color: var(--theme-text-secondary);
+  font-size: 17px;
+}
+
+.app-nav__places a:hover { color: var(--theme-text-primary); }
+.app-nav__places a[aria-current] { color: var(--theme-text-primary); border-color: var(--theme-primary); }
+
+.app-nav__you {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--nav-line);
+  border-radius: 50%;
+  background: var(--theme-background-secondary);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.app-nav__you:hover { border-color: var(--theme-primary); }
+.app-nav__sign-in { min-height: 44px; padding: 0 16px; border: 1px solid var(--theme-primary); background: var(--theme-background); cursor: pointer; }
+.app-bottom-nav { display: none; }
+
+.app-nav :focus-visible,
+.app-bottom-nav :focus-visible { outline: 3px solid var(--theme-text-primary); outline-offset: 2px; }
+
+@media (max-width: 767px) {
+  /* For anything else that sticks to the bottom of the screen. */
+  :root:has(.app-bottom-nav) { --app-bottom-nav: 72px; }
+  .app-nav { height: 64px; }
+  .app-nav__name { font-size: 20px; }
+  .app-nav__places { display: none; }
+
+  .app-nav--overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    background: none;
+    border-color: transparent;
+  }
+
+  .app-bottom-nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    display: flex;
+    height: 72px;
+    padding: 0 8px;
+    background: var(--theme-background);
+    border-top: 1px solid color-mix(in srgb, var(--theme-text-secondary) 26%, var(--theme-background));
+  }
+
+  .app-bottom-nav a {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border-top: 3px solid transparent;
+    color: var(--theme-text-secondary);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .app-bottom-nav a[aria-current] { color: var(--theme-primary); border-color: var(--theme-primary); }
+}

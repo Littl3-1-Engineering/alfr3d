@@ -207,7 +207,8 @@ the web dashboard and the Deck:
   `routes/context.py` (`_NOT_USEFUL_REASONS`), `SituationalAwareness.jsx` and the Deck's
   `NotUsefulReason`.
 - Migration 0061 / raw SQL 055 adds the two enum values. Old rows are not remapped; every historic
-  `dismissed` row stays "neutral".
+  `dismissed` row stays "neutral". Exception (owner, 2026-12-28): on a `recommendation` card a dismissal
+  lowers that habit's confidence (`todo_l3_recommendation_cards.md`).
 - `urgent` cards offer none of the three controls and are never suppressed, whatever was reported.
 - A swipe or a checkmark still triggers the cooldown, but nothing counts against the rule: the
   cooldown is the only thing either does today. Only `not_useful` is meant to count against a rule

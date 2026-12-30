@@ -9,10 +9,11 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-import orjson
+from common import jsonutil  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../common"))
 from common import db_connection, get_producer as _get_producer, get_cache
+from common.card_audience import SHARED_SCREEN, Viewer
 
 logger = logging.getLogger("ApiLog")
 
@@ -53,14 +54,30 @@ def _invalidate_cache_pattern(pattern):
 class ConnectionManager:
     def __init__(self):
         self.active_connections: List[Any] = []
+        self._viewers: Dict[Any, Viewer] = {}
 
-    async def connect(self, websocket):
-        await websocket.accept()
+    async def connect(self, websocket, subprotocol=None, viewer=SHARED_SCREEN):
+        await websocket.accept(subprotocol=subprotocol)
+        self._viewers[websocket] = viewer
         self.active_connections.append(websocket)
 
     def disconnect(self, websocket):
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
+        self._viewers.pop(websocket, None)
+
+    async def broadcast_views(self, event: str, view_for):
+        """Send every socket its own data: `view_for(viewer)` is called on a worker thread, since
+        it may read the database, once per distinct viewer."""
+        viewers = {ws: self._viewers.get(ws, SHARED_SCREEN) for ws in self.active_connections}
+        views = {
+            viewer: await asyncio.to_thread(view_for, viewer) for viewer in {*viewers.values()}
+        }
+        for connection, viewer in viewers.items():
+            try:
+                await connection.send_json({"event": event, "data": views[viewer]})
+            except Exception:
+                pass
 
     async def broadcast(self, event: str, data: Any):
         for connection in self.active_connections:
@@ -197,8 +214,8 @@ def parse_docker_json(output: str) -> List[Dict[str, Any]]:
     for line in output.strip().split("\n"):
         if line.strip():
             try:
-                containers.append(orjson.loads(line))
-            except orjson.JSONDecodeError as e:
+                containers.append(jsonutil.loads(line))
+            except jsonutil.JSONDecodeError as e:
                 logger.warning(f"Error parsing JSON: {e}")
     return containers
 
@@ -259,11 +276,11 @@ def _fetch_routines():
         routines = cursor.fetchall()
         for routine in routines:
             if routine.get("actions"):
-                routine["actions"] = orjson.loads(routine["actions"])
+                routine["actions"] = jsonutil.loads(routine["actions"])
             if routine.get("triggers"):
-                routine["triggers"] = orjson.loads(routine["triggers"])
+                routine["triggers"] = jsonutil.loads(routine["triggers"])
             if routine.get("conditions"):
-                routine["conditions"] = orjson.loads(routine["conditions"])
+                routine["conditions"] = jsonutil.loads(routine["conditions"])
             if routine.get("time"):
                 routine["time"] = str(routine["time"])
             if routine.get("last_run"):
@@ -444,7 +461,7 @@ def _fetch_environment():
             return {
                 "id": row[0],
                 "name": row[1],
-                # MySQL hands DECIMAL back as decimal.Decimal, which orjson can't serialize --
+                # MySQL hands DECIMAL back as decimal.Decimal, which jsonutil can't serialize --
                 # leaving it raw silently killed the Redis write for this whole payload. The
                 # wire format doesn't change: FastAPI's jsonable_encoder already rendered these
                 # as JSON numbers.
