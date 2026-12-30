@@ -13,9 +13,9 @@ from services.service_sa.sa.learners import away_unusual, deck_location, presenc
 from services.service_sa.sa.learners.base import Inference
 
 NOW = datetime(2026, 11, 19, 14, 0)
-HOME = (43.6396, -79.5717)
-FAR_PLACE = (43.7001, -79.4163)  # about 13 km away
-NEAR_PLACE = (43.6401, -79.5722)
+HOME = (43.6532, -79.3832)
+FAR_PLACE = (43.7701, -79.3832)  # about 13 km away
+NEAR_PLACE = (43.6537, -79.3837)
 
 
 def _with(row, **changes):
@@ -67,7 +67,7 @@ class TestObserver:
     def test_far_and_near_and_the_ambiguous_middle(self):
         assert _witness(FAR_PLACE).observed["state"] == "far"
         assert _witness(NEAR_PLACE).observed["state"] == "near"
-        middle = (43.6396 + 0.03, -79.5717)  # about 3.3 km: between NEAR_KM and FAR_KM
+        middle = (43.6532 + 0.03, -79.3832)  # about 3.3 km: between NEAR_KM and FAR_KM
         assert deck_location.observe(1, "i", _fixes(middle), NOW, HOME) is None
 
     def test_a_stale_fix_a_missing_home_and_no_fixes_are_no_evidence(self):

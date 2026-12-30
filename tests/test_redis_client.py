@@ -17,11 +17,11 @@ def test_redis_set_serializes_a_decimal_bearing_payload(mock_get_redis):
     redis = MagicMock()
     mock_get_redis.return_value = redis
 
-    payload = {"latitude": decimal.Decimal("43.6439720000"), "city": "Toronto"}
+    payload = {"latitude": decimal.Decimal("43.6532000000"), "city": "Toronto"}
     assert redis_set("api:environment", payload, 300) is True
 
     _key, _ttl, blob = redis.setex.call_args[0]
-    assert jsonutil.loads(blob) == {"latitude": 43.643972, "city": "Toronto"}
+    assert jsonutil.loads(blob) == {"latitude": 43.6532, "city": "Toronto"}
 
 
 @patch("common.redis_client.get_redis")

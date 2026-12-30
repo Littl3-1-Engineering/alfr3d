@@ -149,7 +149,7 @@ All of it rebuilds from bronze in about 4 seconds, nightly, after the exports.
 ## What the real data changed
 
 - **Home Assistant described the wrong house (resolved 2026-10-11).** When LF-2b ran, HA's
-  configured home was **Novi Sad, Serbia** (45.24 N, 19.81 E, `Europe/Belgrade`, 7,338 km from
+  configured home was **Novi Sad, Serbia** (`Europe/Belgrade`, 7,338 km from
   Toronto). Its OpenWeatherMap entities, its `sun` entities, `zone.home` and its device trackers
   were all for the wrong place. Checked at the same moment: **15.9 C / 62 % in HA, 19.9 C / 40 % in
   Etobicoke**. So `weather_hourly` uses only ALFR3D's own `get_weather()` record (Etobicoke), and
@@ -157,12 +157,12 @@ All of it rebuilds from bronze in about 4 seconds, nightly, after the exports.
   never used as the household's context.
   **Resolution:** HA's home changed on 2026-10-10 (`_ha_config.json` history: 04:48 Novi Sad /
   `Europe/Belgrade`; 11:37 time zone to `America/Toronto`; 11:41 coordinates to the previous
-  Etobicoke house, 43.643972, -79.588917). After the move it was set to Triburnham Place
-  (43.642907, -79.5776371) with the websocket `config/core/update` call, and `zone.home` followed;
+  Etobicoke house). After the move it was set to the current home
+  with the websocket `config/core/update` call, and `zone.home` followed;
   the exporter records that on its next nightly run. The exporter keeps HA's reported location and
   every change in `bronze/ha_state_history/_ha_config.json`, so the regimes can be told apart.
-  **Checked 2026-10-11:** `zone.home` is Triburnham Place (43.642907, -79.5776371); the old house
-  is only a separate zone, `zone.burnham_glen` (43.643972, -79.588917, 100 m), and the two device
+  **Checked 2026-10-11:** `zone.home` is the current home; the old house
+  is only a separate zone (100 m), and the two device
   trackers report `unknown` with no coordinates, so nothing tracks the old house as home.
   **Decision:** keep `describes_ha_home` as is for now. Only about a day of HA history post-dates
   the change, and weather already comes from ALFR3D's own record. Revisit once a few weeks of

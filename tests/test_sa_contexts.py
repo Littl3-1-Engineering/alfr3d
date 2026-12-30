@@ -16,7 +16,7 @@ import pytest
 
 from services.service_sa.sa import lake, silver, silver_contexts
 
-ETOBICOKE = (43.643972, -79.588917)
+TORONTO = (43.6532, -79.3832)  # city centre, not the household
 NOW = datetime(2026, 10, 10, 12, 0)
 
 
@@ -60,7 +60,7 @@ def _read(lake_dir, layer, table):
     return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
-def _snapshot_environment(lake_dir, lat=ETOBICOKE[0], lon=ETOBICOKE[1]):
+def _snapshot_environment(lake_dir, lat=TORONTO[0], lon=TORONTO[1]):
     _write(
         lake_dir,
         "bronze/_snapshots/environment",
@@ -70,22 +70,22 @@ def _snapshot_environment(lake_dir, lat=ETOBICOKE[0], lon=ETOBICOKE[1]):
 
 
 class TestSunTimes:
-    def test_matches_openweathermaps_own_sunrise_and_sunset_for_etobicoke(self):
+    def test_matches_openweathermaps_own_sunrise_and_sunset_for_toronto(self):
         """Verified live on 2026-10-10 against ALFR3D's stored OpenWeatherMap values for the
         household's coordinates: sunrise 07:25 and sunset 18:45 local (EDT, UTC-4), both within a
         minute."""
-        sunrise, sunset = silver_contexts.sun_times(date(2026, 10, 9), *ETOBICOKE)
+        sunrise, sunset = silver_contexts.sun_times(date(2026, 10, 9), *TORONTO)
 
         assert abs((sunrise - datetime(2026, 10, 9, 11, 25)).total_seconds()) < 90
         assert abs((sunset - datetime(2026, 10, 9, 22, 45)).total_seconds()) < 90
 
     def test_day_length_follows_the_seasons(self):
         for day, expected_hours in ((date(2026, 6, 21), 15.4), (date(2026, 12, 21), 8.9)):
-            rise, set_ = silver_contexts.sun_times(day, *ETOBICOKE)
+            rise, set_ = silver_contexts.sun_times(day, *TORONTO)
             assert (set_ - rise).total_seconds() / 3600 == pytest.approx(expected_hours, abs=0.2)
 
     def test_sunset_of_a_western_date_falls_on_the_next_utc_day(self):
-        rise, set_ = silver_contexts.sun_times(date(2026, 6, 21), *ETOBICOKE)
+        rise, set_ = silver_contexts.sun_times(date(2026, 6, 21), *TORONTO)
 
         assert set_.date() == date(2026, 6, 22) and rise.date() == date(2026, 6, 21)
 
@@ -96,15 +96,15 @@ class TestSunTimes:
     def test_the_same_day_in_serbia_is_a_different_sun(self):
         """The reason this matters: Home Assistant's home is Novi Sad, 6.6 hours of longitude east
         of Toronto, so every one of its sun and weather entities is for the wrong place."""
-        toronto, _ = silver_contexts.sun_times(date(2026, 10, 9), *ETOBICOKE)
-        novi_sad, _ = silver_contexts.sun_times(date(2026, 10, 9), 45.237, 19.810)
+        toronto, _ = silver_contexts.sun_times(date(2026, 10, 9), *TORONTO)
+        novi_sad, _ = silver_contexts.sun_times(date(2026, 10, 9), 45.25, 19.85)
 
         assert (toronto - novi_sad).total_seconds() / 3600 == pytest.approx(6.6, abs=0.4)
 
 
 class TestDayContextSun:
     def test_day_context_carries_sunrise_sunset_and_daylight_when_the_location_is_known(self):
-        rows = silver.day_context_rows(date(2026, 10, 9), date(2026, 10, 10), ETOBICOKE)
+        rows = silver.day_context_rows(date(2026, 10, 9), date(2026, 10, 10), TORONTO)
 
         assert rows[0]["sunrise_utc"] is not None and rows[0]["daylight_minutes"] > 600
 
@@ -261,8 +261,8 @@ class TestHaSilver:
         _bronze_by_day(tmp_path, "ha_state_history", rows, "last_changed")
         config = {
             "current": {
-                "latitude": 45.2370881,
-                "longitude": 19.81,
+                "latitude": 45.25,
+                "longitude": 19.85,
                 "time_zone": "Europe/Belgrade",
                 "location_name": "Cassiopeia",
             },

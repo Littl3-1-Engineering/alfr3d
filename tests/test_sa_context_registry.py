@@ -74,7 +74,7 @@ def _con(with_weather=True, with_calendar=True, captured_from=None):
     )
     con.executemany("INSERT INTO g_presence_grid VALUES (?, ?, ?, ?)", rows)
     days = silver.day_context_rows(
-        START.date() - timedelta(days=1), START.date() + timedelta(days=14), (43.65, -79.57)
+        START.date() - timedelta(days=1), START.date() + timedelta(days=14), (43.65, -79.38)
     )
     import pyarrow as pa
 

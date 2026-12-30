@@ -54,7 +54,7 @@ Hitting both cached endpoints and then listing Redis keys:
 
 ```
 $ redis-cli --scan
-weather_forecast:43.6439720000:-79.5889170000:6
+weather_forecast:43.6532000000:-79.3832000000:6
 api:weather                 <- written fine, no Decimal in the payload
                             <- api:environment absent
 $ docker logs --since 2m alfr3d-service-api-1 | grep "Redis SET error"
@@ -86,7 +86,7 @@ Two changes, both wanted — fixing only one leaves a sharp edge.
 
 Cast `latitude` / `longitude` to `float` when building the dict. This is observably a no-op on
 the wire: FastAPI's `jsonable_encoder` already converts Decimal to a JSON number, and
-`GET /api/environment` returns `43.643972` as a float today.
+`GET /api/environment` returns `43.6532` as a float today.
 
 ### 2. Give `redis_set()` a `default=` handler
 

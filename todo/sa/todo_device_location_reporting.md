@@ -239,7 +239,7 @@ GPS provider request `OFF` (nothing driving it).
 - **Coarse permission hard-clamps every fix to a ~2 km grid.** network, gps, fused, and a fresh
   `getCurrentLocation` all came back `acc=2000 m`, including the GPS last-known that was 3.8 m
   raw. Consecutive reads at one physical spot landed in **different grid cells ~2 km apart**
-  (network vs fused: `43.64,-79.60` vs `43.66,-79.60`). → Enough for home/away, travel origin,
+  (network vs fused). → Enough for home/away, travel origin,
   and forgotten/lost-phone ("home" vs "40 km away"); **not** enough for driveway-precision
   "just left". FINE is not needed for any stated SA goal. Any server-side geofence needs a wide
   band (~3 km) + require N consecutive reads to flip home↔away, or the 2 km jitter will flap it.
@@ -516,7 +516,7 @@ Real Zenfone 9, real NUC (already running #197), the actual merged pipeline (not
    `attachPersistedAuth()`, so `Alfr3d.authState.value` is still `LoggedOut` and the capture
    gate silently bails — **doesn't consume the debounce**, since the auth check is before
    `markCaptured()`). The very next foreground touch (warm process) captured a real fix and
-   wrote it to `alfr3d_location.preferences_pb`: `{"lat":43.6396,"lon":-79.5966,"acc":2000,
+   wrote it to `alfr3d_location.preferences_pb`: `{"lat":<lat>,"lon":<lon>,"acc":2000,
    "prov":"network",...}` — confirmed by reading the DataStore file directly
    (`adb shell run-as com.alfr3d.launcher cat files/datastore/alfr3d_location.preferences_pb`).
    *Not a bug to fix* — worst case is one missed capture on a cold start, and the next
@@ -525,8 +525,8 @@ Real Zenfone 9, real NUC (already running #197), the actual merged pipeline (not
 2. **Background sync (SYNC NOW) → NUC.** Two fixes accumulated (two foreground touches before
    the sync) and flushed in one batch. Confirmed via `device_location_history` on the NUC:
    ```
-   id=2  lat=43.6396 lon=-79.5966 acc=2000 provider=network  captured 02:17:51 -> reported 02:38:02
-   id=3  lat=43.6396 lon=-79.5966 acc=2000 provider=network  captured 02:30:25 -> reported 02:38:02
+   id=2  lat=<lat> lon=<lon> acc=2000 provider=network  captured 02:17:51 -> reported 02:38:02
+   id=3  lat=<lat> lon=<lon> acc=2000 provider=network  captured 02:30:25 -> reported 02:38:02
    ```
    `user_id=1` on both — from the JWT, matching the "1 active session" headcount finding — a
    real generated `client_install_id`, `device_id` NULL as designed. Queue file confirmed

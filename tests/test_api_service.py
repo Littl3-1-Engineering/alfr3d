@@ -184,12 +184,12 @@ def test_fetch_environment_returns_floats_for_coordinates(mock_db_connection):
     mock_db_connection.return_value.__enter__.return_value = mock_db
     mock_db.cursor.return_value = mock_cursor
     mock_cursor.fetchone.return_value = _environment_row(
-        decimal.Decimal("43.6439720000"), decimal.Decimal("-79.5889170000")
+        decimal.Decimal("43.6532000000"), decimal.Decimal("-79.3832000000")
     )
 
     env = deps._fetch_environment()
-    assert env["latitude"] == 43.643972
-    assert env["longitude"] == -79.588917
+    assert env["latitude"] == 43.6532
+    assert env["longitude"] == -79.3832
     assert isinstance(env["latitude"], float)
     assert isinstance(env["longitude"], float)
     jsonutil.dumps(env)  # the whole payload is now cacheable

@@ -34,7 +34,7 @@ bounded by the source's last successful export (`lake.write_horizon`), and hourl
 time-weighted.
 
 Home Assistant describes the old house. HA's configured home is still Novi Sad, Serbia
-(45.24 N, 19.81 E, Europe/Belgrade); ALFR3D has the household in Etobicoke, Canada. HA's
+(Europe/Belgrade); ALFR3D has the household in Etobicoke, Canada. HA's
 OpenWeatherMap entities, its `sun` entities, `zone.home` and its device trackers are therefore all
 for the wrong place (checked 2026-10-10: 15.9 C and 62 % humidity in HA while ALFR3D recorded 19.9 C
 and 40 % in Etobicoke at the same moment). They stay in the lake and in ha_states, flagged
