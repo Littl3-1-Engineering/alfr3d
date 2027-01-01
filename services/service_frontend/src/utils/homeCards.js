@@ -228,11 +228,20 @@ const backup = (card) => ({
   link: { label: 'See the system', to: SYSTEM_PATH },
 });
 
+/** "A", "A and B", or "A, B and 7 more": a sentence has room for a few names, never a whole house. */
+const NAMES_SAID = 3;
+const listed = (names) => {
+  if (names.length === 1) return names[0];
+  const said = names.slice(0, names.length > NAMES_SAID ? NAMES_SAID - 1 : -1);
+  const rest = names.length - said.length;
+  return `${said.join(', ')} and ${rest > 1 ? `${rest} more` : names[names.length - 1]}`;
+};
+
 const emptyHouse = (card) => {
   const names = card.data?.smarthome_device_names;
   if (!names?.length) return null;
   return {
-    title: `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} still on.`,
+    title: `${listed(names)} ${names.length > 1 ? 'are' : 'is'} still on.`,
     detail: 'The house looks empty.',
     needsYou: true,
   };

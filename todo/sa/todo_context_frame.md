@@ -72,9 +72,9 @@ No rule's firing logic or priority changed — this phase is pure plumbing.
 
 `check_empty_house_still_on()` (priority 2.4, between `event` and `rhythm_break_anomaly`):
 fires when no claimed household member's device is online (`frame.online_devices`), at least
-one smart-home device still is (`frame.smarthome_online`, new fetcher backed by
-`smarthome_devices.online` — a plain boolean column `ha_utils.sync_devices()` already
-maintains, not something parsed out of the `last_state` JSON blob), and it's evening or night
+one smart-home device is still switched on (`frame.smarthome_online`, a fetcher that reads lights,
+switches, fans and playing media from `smarthome_devices.last_state`; the `online` column only
+means reachable, which every healthy sensor always is), and it's evening or night
 (`frame.day_mood` — unremarkable during the day, when "everyone's out" is the normal state).
 Three frame fields at once, genuinely impossible to write before this refactor existed.
 Observation only, like every other card in this file.

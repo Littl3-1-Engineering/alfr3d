@@ -3179,14 +3179,33 @@ class TestContextFrameFetchers:
         assert fetch_online_devices() is None
 
     @patch("services.service_sa.sa.context_frame.pymysql.connect")
-    def test_fetch_smarthome_online_returns_sorted_names(self, mock_connect):
+    def test_fetch_smarthome_online_returns_sorted_names_of_what_is_on(self, mock_connect):
+        """Every row here is reachable. Only what somebody could have left on, and did, counts."""
         from services.service_sa.sa.context_frame import fetch_smarthome_online
 
         mock_cursor = MagicMock()
         mock_connect.return_value.cursor.return_value = mock_cursor
-        mock_cursor.fetchall.return_value = [("Living Room Lamp",), ("Garage Heater",)]
+        mock_cursor.fetchall.return_value = [
+            ("Living Room Lamp", "light", '{"state": "on"}'),
+            ("Garage Heater", "switch", '{"state": "on"}'),
+            ("Garage Heater", "switch", '{"state": "on"}'),
+            ("Radio", "media_player", '{"state": "playing"}'),
+            ("ESPHome Fan", "fan", '{"key": 1, "state": {"state": true}}'),
+            ("Little Lamp", "light", '{"state": "off"}'),
+            ("ESPHome Relay", "switch", '{"key": 2, "state": {"state": false}}'),
+            ("Kitchen Speaker", "media_player", '{"state": "idle"}'),
+            ("OpenWeatherMap Humidity", "sensor", '{"state": "81"}'),
+            ("Motion", "binary_sensor", '{"state": "on"}'),
+            ("SmartThings Plug", "switch", None),
+            ("Broken", "switch", "not json"),
+        ]
 
-        assert fetch_smarthome_online() == ["Garage Heater", "Living Room Lamp"]
+        assert fetch_smarthome_online() == [
+            "ESPHome Fan",
+            "Garage Heater",
+            "Living Room Lamp",
+            "Radio",
+        ]
 
     @patch("services.service_sa.sa.context_frame.pymysql.connect")
     def test_fetch_smarthome_online_returns_none_on_db_error(self, mock_connect):

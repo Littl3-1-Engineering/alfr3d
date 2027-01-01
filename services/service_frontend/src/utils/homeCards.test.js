@@ -21,6 +21,16 @@ const describe_ = (cards, options = {}) =>
   describeCards(cards, { now, timezone, events: [], users: [], answerable: () => true, ...options })
 
 describe('describeCards', () => {
+  it('names what is still on, but never more than a sentence holds', () => {
+    const title = (...names) => describe_([
+      { mode: 'empty_house_still_on', content: 'x', data: { smarthome_device_names: names } },
+    ])[0].title
+    expect(title('Lamp')).toBe('Lamp is still on.')
+    expect(title('Lamp', 'Fan')).toBe('Lamp and Fan are still on.')
+    expect(title('Lamp', 'Fan', 'Heater')).toBe('Lamp, Fan and Heater are still on.')
+    expect(title('Lamp', 'Fan', 'Heater', 'Radio')).toBe('Lamp, Fan and 2 more are still on.')
+  })
+
   it('says when to leave, how long is left and how far it is', () => {
     const [item] = describe_([drive(30)])
     expect(item.title).toBe('Leave by 8:10 for the dentist.')
