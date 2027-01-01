@@ -190,20 +190,48 @@ def fetch_account_people():
             db.close()
 
 
+# What somebody can leave on, and the state that means it is. Everything else in
+# smarthome_devices (sensors, cameras, locks, thermostats, ...) is meant to run all the time.
+LEFT_ON_STATES = {"light": "on", "switch": "on", "fan": "on", "media_player": "playing"}
+
+
+def _is_left_on(device_type, last_state):
+    """Whether a `smarthome_devices.last_state` blob says the device is switched on. ESPHome nests
+    the raw entity state and reports it as a boolean; a source that stores no state (SmartThings)
+    is never claimed to be on."""
+    expected = LEFT_ON_STATES.get(device_type)
+    if not expected or not last_state:
+        return False
+    try:
+        state = jsonutil.loads(last_state).get("state")
+    except (ValueError, AttributeError):
+        return False
+    if isinstance(state, dict):
+        state = state.get("state")
+    return state is True or state == expected
+
+
 def fetch_smarthome_online():
-    """Names of currently-on `smarthome_devices` (Home Assistant/SmartThings) -- new for
-    Phase 3's "empty house, things still on" rule (SA-4), which needed this alongside
-    `online_devices` and `day_mood` and couldn't be written without it. `online` is a plain
-    BOOLEAN column ha_utils.sync_devices() already maintains (`state == "on"`), not something
-    that needs parsing out of the `last_state` JSON blob. Returns a list (possibly empty), or
-    None on a DB error.
+    """Names of the `smarthome_devices` that are switched on -- new for Phase 3's "empty house,
+    things still on" rule (SA-4), which needed this alongside `online_devices` and `day_mood` and
+    couldn't be written without it. The `online` column alone is not enough: it means reachable
+    (see ha_utils.ha_state_is_online), which a healthy sensor always is and a lamp that is off is
+    too. Returns a sorted list without repeats (possibly empty), or None on a DB error.
     """
     db = None
     try:
         db = pymysql.connect(host=MYSQL_DATABASE, user=MYSQL_USER, passwd=MYSQL_PSWD, db=MYSQL_DB)
         cursor = db.cursor()
-        cursor.execute("SELECT name FROM smarthome_devices WHERE online = TRUE")
-        return sorted(name for (name,) in cursor.fetchall() if name)
+        cursor.execute(
+            "SELECT name, device_type, last_state FROM smarthome_devices WHERE online = TRUE"
+        )
+        return sorted(
+            {
+                name
+                for name, device_type, last_state in cursor.fetchall()
+                if name and _is_left_on(device_type, last_state)
+            }
+        )
     except pymysql.Error as e:
         logger.error(f"Context frame: smarthome_online fetch error: {e}")
         return None
