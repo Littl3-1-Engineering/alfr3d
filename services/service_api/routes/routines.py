@@ -203,7 +203,7 @@ async def run_routine(routine_id: int, _perm=Depends(require_permission("routine
             action_params = action.get("params", {})
 
             if action_type == "speak":
-                message = {"text": action_params.get("text", ""), "engine": "Coqui"}
+                message = {"text": action_params.get("text", "")}
                 kafka_producer.send("speak", message)
                 kafka_producer.flush()
                 logger.info(f"Routine {routine_id}: Sent speak action")

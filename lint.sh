@@ -61,11 +61,17 @@ black --check --diff --line-length=100 environment.py weather_util.py || exit 1
 
 # Speak service
 echo "Linting service_speak..."
-# Use flake8 to check for Python style violations in app.py, llm_client.py, and personality.py, with max line length 100
+# Use flake8 to check for Python style violations in app.py, llm_client.py, personality.py and tts.py, with max line length 100
 # Use black to check if the specified files are properly formatted
 cd ../service_speak || exit 1
-flake8 app.py llm_client.py personality.py --max-line-length=100 --ignore=$FLAKE8_IGNORE || exit 1
-black --check --diff --line-length=100 app.py llm_client.py personality.py || exit 1
+flake8 app.py llm_client.py personality.py tts.py --max-line-length=100 --ignore=$FLAKE8_IGNORE || exit 1
+black --check --diff --line-length=100 app.py llm_client.py personality.py tts.py || exit 1
+
+# Voice engine
+echo "Linting service_voice..."
+cd ../service_voice || exit 1
+flake8 server.py --max-line-length=100 --ignore=$FLAKE8_IGNORE || exit 1
+black --check --diff --line-length=100 server.py || exit 1
 
 # Common service
 echo "Linting service_common..."

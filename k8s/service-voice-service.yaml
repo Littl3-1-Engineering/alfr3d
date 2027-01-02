@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: alfr3d-service-voice
+  labels:
+    app: alfr3d-service-voice
+spec:
+  selector:
+    app: alfr3d-service-voice
+  ports:
+  - port: 5004
+    targetPort: 5004
+    protocol: TCP
+  type: ClusterIP

@@ -3,10 +3,8 @@ import tempfile
 from unittest.mock import patch, MagicMock
 import pytest
 from services.service_speak.app import (
-    generate_tts,
     process_speak_message,
     cleanup_old_audio,
-    get_tts,
     normalize_pronunciation,
     consume_speak,
     touch_heartbeat,
@@ -14,103 +12,7 @@ from services.service_speak.app import (
 )
 
 
-@pytest.fixture(autouse=True)
-def reset_tts_instances():
-    """Clear the module-level TTS cache between tests."""
-    import services.service_speak.app as app
-
-    app.tts_instances.clear()
-    yield
-    app.tts_instances.clear()
-
-
-def _fake_tts_module(tts_class):
-    """Build a fake top-level `TTS` module usable via sys.modules injection."""
-    mock_module = MagicMock()
-    mock_module.api.TTS = tts_class
-    return mock_module, mock_module.api
-
-
 class TestSpeakService:
-    def test_get_tts_initialization(self):
-        """Test TTS instance initialization"""
-        mock_tts = MagicMock()
-        mock_tts_class = MagicMock()
-        mock_tts_class.return_value.to.return_value = mock_tts
-
-        mock_module, mock_api = _fake_tts_module(mock_tts_class)
-        with patch.dict("sys.modules", {"TTS": mock_module, "TTS.api": mock_api}):
-            tts_instance = get_tts()
-
-            assert tts_instance is mock_tts
-
-    def test_get_tts_cached(self):
-        """Test TTS instance caching"""
-        mock_tts = MagicMock()
-        mock_tts_class = MagicMock()
-        mock_tts_class.return_value.to.return_value = mock_tts
-
-        mock_module, mock_api = _fake_tts_module(mock_tts_class)
-        with patch.dict("sys.modules", {"TTS": mock_module, "TTS.api": mock_api}):
-            # First call initializes
-            tts1 = get_tts()
-            # Second call should return cached
-            tts2 = get_tts()
-
-        assert tts1 is tts2
-        assert mock_tts_class.call_count == 1  # Only called once
-
-    def test_generate_tts_success(self):
-        """Test successful TTS generation with Coqui TTS"""
-        with patch("services.service_speak.app.get_tts") as mock_get_tts:
-            mock_tts = MagicMock()
-            mock_get_tts.return_value = mock_tts
-
-            with tempfile.TemporaryDirectory() as temp_dir:
-                with patch("services.service_speak.app.AUDIO_STORAGE_PATH", temp_dir):
-                    filename = generate_tts("Hello world", engine="Coqui")
-
-                    assert filename is not None
-                    assert filename.endswith(".wav")
-                    # File existence check removed since TTS is mocked
-                    mock_tts.tts_to_file.assert_called_once_with(
-                        text="Hello world",
-                        speaker="Claribel Dervla",
-                        language="en",
-                        file_path=os.path.join(temp_dir, filename),
-                    )
-
-    def test_generate_tts_failure_coqui(self):
-        """Test TTS generation failure with Coqui TTS"""
-        with patch("services.service_speak.app.get_tts") as mock_get_tts:
-            mock_get_tts.return_value = None  # No TTS available
-
-            with patch("services.service_speak.app.gTTS") as mock_gtts_class:
-                with patch("services.service_speak.app.send_event") as mock_send:
-                    mock_gtts = MagicMock()
-                    mock_gtts_class.return_value = mock_gtts
-
-                    with tempfile.TemporaryDirectory() as temp_dir:
-                        with patch("services.service_speak.app.AUDIO_STORAGE_PATH", temp_dir):
-                            filename = generate_tts("Hello world")
-
-                            assert filename is not None
-                            mock_gtts.save.assert_called_once()
-                            mock_send.assert_not_called()
-
-    def test_generate_tts_gtts_failure(self):
-        """Test gTTS fallback failure"""
-        with patch("services.service_speak.app.get_tts") as mock_get_tts:
-            with patch("services.service_speak.app.gTTS") as mock_gtts_class:
-                with patch("services.service_speak.app.send_event") as mock_send:
-                    mock_get_tts.return_value = None
-                    mock_gtts_class.side_effect = Exception("gTTS Error")
-
-                    filename = generate_tts("Hello world")
-
-                    assert filename is None
-                    mock_send.assert_called_once()
-
     def _patch_pipeline(self, **kwargs):
         """Patch the DB/personality pipeline used by process_speak_message."""
         import contextlib
@@ -178,13 +80,7 @@ class TestSpeakService:
 
                     process_speak_message(message)
 
-                    mock_generate.assert_called_once_with(
-                        "Test message",
-                        "Coqui",
-                        "tts_models/multilingual/multi-dataset/xtts_v2",
-                        None,
-                        None,
-                    )
+                    mock_generate.assert_called_once_with("Test message")
                     mock_send.assert_called_once()
 
     def test_process_speak_message_bytes(self):
@@ -199,13 +95,7 @@ class TestSpeakService:
 
                     process_speak_message(message)
 
-                    mock_generate.assert_called_once_with(
-                        "Test message",
-                        "Coqui",
-                        "tts_models/multilingual/multi-dataset/xtts_v2",
-                        None,
-                        None,
-                    )
+                    mock_generate.assert_called_once_with("Test message")
                     mock_send.assert_called_once()
 
     def test_process_speak_message_llm_success(self):
@@ -227,13 +117,7 @@ class TestSpeakService:
 
                     process_speak_message(message)
 
-                    mock_generate.assert_called_once_with(
-                        "LLM enhanced response",
-                        "Coqui",
-                        "tts_models/multilingual/multi-dataset/xtts_v2",
-                        None,
-                        None,
-                    )
+                    mock_generate.assert_called_once_with("LLM enhanced response")
 
     def test_process_speak_message_llm_failure_speaks_original(self):
         """Claude failure -> original text spoken, no quip swap"""
@@ -255,13 +139,7 @@ class TestSpeakService:
 
                     process_speak_message(message)
 
-                    mock_generate.assert_called_once_with(
-                        "Test message",
-                        "Coqui",
-                        "tts_models/multilingual/multi-dataset/xtts_v2",
-                        None,
-                        None,
-                    )
+                    mock_generate.assert_called_once_with("Test message")
 
     def test_process_speak_message_no_key_uses_quip_when_gate_hits(self):
         """No API key + quip gate rolls a hit -> personality quip spoken"""
@@ -282,13 +160,7 @@ class TestSpeakService:
 
                         process_speak_message(message)
 
-                        mock_generate.assert_called_once_with(
-                            "random quip",
-                            "Coqui",
-                            "tts_models/multilingual/multi-dataset/xtts_v2",
-                            None,
-                            None,
-                        )
+                        mock_generate.assert_called_once_with("random quip")
 
     def test_process_speak_message_no_key_speaks_original_when_gate_misses(self):
         """No API key + quip gate rolls a miss -> original text spoken, no quip swap"""
@@ -309,47 +181,38 @@ class TestSpeakService:
 
                         process_speak_message(message)
 
-                        mock_generate.assert_called_once_with(
-                            "Test message",
-                            "Coqui",
-                            "tts_models/multilingual/multi-dataset/xtts_v2",
-                            None,
-                            None,
-                        )
+                        mock_generate.assert_called_once_with("Test message")
 
-    def test_get_tts_failure(self):
-        """Test TTS loading failure handling"""
-        mock_tts_class = MagicMock(side_effect=ImportError("TTS not available"))
-        mock_module, mock_api = _fake_tts_module(mock_tts_class)
-        with patch.dict("sys.modules", {"TTS": mock_module, "TTS.api": mock_api}):
-            tts_instance = get_tts()
-
-        assert tts_instance is None
-
-    def test_cleanup_old_audio(self):
-        """Test cleanup of old audio files"""
+    def test_cleanup_old_audio(self, tmp_path):
+        """Old speech goes whatever voice wrote it; recent speech and other files stay."""
         import time
 
-        with tempfile.TemporaryDirectory() as temp_dir:
-            with patch("services.service_speak.app.AUDIO_STORAGE_PATH", temp_dir):
-                with patch("services.service_speak.app.AUDIO_RETENTION_MINUTES", 5):
-                    # Create test files
-                    old_file = os.path.join(temp_dir, "old.mp3")
-                    new_file = os.path.join(temp_dir, "new.mp3")
+        old = [tmp_path / "speech_old.mp3", tmp_path / "speech_old.wav"]
+        kept = [tmp_path / "speech_new.wav", tmp_path / "other.txt"]
+        for path in old + kept:
+            path.write_text("x")
+        six_minutes_ago = time.time() - 6 * 60
+        for path in old + kept[1:]:
+            os.utime(path, (six_minutes_ago, six_minutes_ago))
 
-                    with open(old_file, "w") as f:
-                        f.write("old")
-                    with open(new_file, "w") as f:
-                        f.write("new")
+        with patch("services.service_speak.app.AUDIO_STORAGE_PATH", str(tmp_path)), patch(
+            "services.service_speak.app.AUDIO_RETENTION_MINUTES", 5
+        ):
+            cleanup_old_audio()
 
-                    # Make old file appear old
-                    old_time = time.time() - (6 * 60)  # 6 minutes ago
-                    os.utime(old_file, (old_time, old_time))
+        assert not any(path.exists() for path in old)
+        assert all(path.exists() for path in kept)
 
-                    cleanup_old_audio()
+    def test_no_working_voice_is_reported(self):
+        with patch("services.service_speak.app.generate_tts", return_value=None), patch(
+            "services.service_speak.app.send_event"
+        ) as mock_send, self._patch_pipeline():
+            message = MagicMock()
+            message.value = "Test message"
+            process_speak_message(message)
 
-                    assert not os.path.exists(old_file)
-                    assert os.path.exists(new_file)
+        mock_send.assert_called_once()
+        assert mock_send.call_args.args[0] == "warning"
 
     def test_normalize_pronunciation_replaces_leetspeak_name(self):
         """Test that the leetspeak 'alfr3d' is rewritten to 'Alfred' for TTS."""

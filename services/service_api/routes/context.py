@@ -986,7 +986,7 @@ async def report_notification_event(
         if category == "message":
             producer.send(
                 "speak",
-                {"text": f"New {app_name} message from {sender_display}.", "engine": "Coqui"},
+                {"text": f"New {app_name} message from {sender_display}."},
             )
 
         producer.flush()

@@ -221,7 +221,7 @@ CLOUD = (
     {
         "id": "voice",
         "name": "Google voice",
-        "purpose": "Turns replies into speech",
+        "purpose": "Backup voice, used only when the built-in one is down",
         "host": "translate.google.co.uk",
         "used_by": ["service-speak"],
         "check": _check_always,
@@ -770,6 +770,7 @@ SERVICES = {
     "service-device": ("Devices", "core"),
     "service-environment": ("Weather and place", "core"),
     "service-speak": ("Voice", "core"),
+    "service-voice": ("Voice engine", "core"),
     "service-daemon": ("Routines", "core"),
     "sa-awareness": ("Awareness", "mind"),
     "sa-learner": ("Learning", "mind"),

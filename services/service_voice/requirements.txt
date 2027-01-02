@@ -1,0 +1,5 @@
+kokoro-onnx==0.7.0
+onnxruntime==1.32.0
+numpy==2.6.0
+phonemizer==3.6.0
+espeakng-loader==0.2.4
