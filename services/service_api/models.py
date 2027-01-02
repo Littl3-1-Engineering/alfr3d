@@ -1,7 +1,9 @@
 """Pydantic models for ALFR3D API."""
 
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, field_validator
+from typing import Any, Dict, List, Literal, Optional
+
+from common import voice_config
+from pydantic import BaseModel, Field, field_validator
 
 
 class UserCreate(BaseModel):
@@ -153,6 +155,18 @@ class LLMConfigUpdate(BaseModel):
     api_key: Optional[str] = None
     usage_limit: Optional[int] = None
     model: Optional[str] = None
+
+
+class VoiceConfigUpdate(BaseModel):
+    """Fields left out stay as they are. `voice` and `api_key` belong to `provider`."""
+
+    provider: Literal["alfred", "elevenlabs", "google", "basic"]
+    voice: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
+    api_key: Optional[str] = Field(default=None, max_length=300, pattern=r"^[\x21-\x7e]*$")
+    elevenlabs_model: Optional[str] = None
+    monthly_limit: Optional[int] = Field(
+        default=None, ge=voice_config.MIN_MONTHLY_LIMIT, le=voice_config.MAX_MONTHLY_LIMIT
+    )
 
 
 class HAControl(BaseModel):
