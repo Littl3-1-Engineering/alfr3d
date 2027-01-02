@@ -62,6 +62,7 @@ PERMISSIONS = {
     "stream": {"*": _TECHNOKING_AND_RESIDENT},
     "system": {"*": _TECHNOKING_ONLY},
     "users": {"*": _TECHNOKING_ONLY},
+    "voice": {"*": _TECHNOKING_ONLY},  # holds the household's paid-voice keys
 }
 
 

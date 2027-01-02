@@ -4,6 +4,7 @@ import PropTypes from 'prop-types';
 import { Edit, Trash2, Plus, Save, X, User, Sparkles, Settings, RefreshCw } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { apiFetch } from '../utils/apiClient';
+import VoiceSettings from './VoiceSettings';
 import { useAuth } from '../utils/useAuth';
 import socket from '../utils/socket';
 
@@ -522,6 +523,8 @@ const Personality = () => {
               <span>Save LLM Settings</span>
             </motion.button>
           </div>
+
+          <VoiceSettings />
         </div>
       </div>
 

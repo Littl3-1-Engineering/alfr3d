@@ -44,6 +44,7 @@ from routes.events import router as events_router  # noqa: E402
 from routes.containers import router as containers_router, collect_container_metrics  # noqa: E402
 from routes.routines import router as routines_router  # noqa: E402
 from routes.personality import router as personality_router  # noqa: E402
+from routes.voice import router as voice_router  # noqa: E402
 from routes.iot import router as iot_router, broadcast_iot_devices  # noqa: E402
 from routes.stream import router as stream_router  # noqa: E402
 from routes.health import router as health_router  # noqa: E402
@@ -334,6 +335,7 @@ app.include_router(events_router)
 app.include_router(containers_router)
 app.include_router(routines_router)
 app.include_router(personality_router)
+app.include_router(voice_router)
 app.include_router(iot_router)
 app.include_router(stream_router)
 app.include_router(health_router)
