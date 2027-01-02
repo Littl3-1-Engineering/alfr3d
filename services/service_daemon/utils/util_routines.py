@@ -131,7 +131,7 @@ def execute_actions(actions_json, routine_id=None):
 
         try:
             if action_type == "speak":
-                message = {"text": action_params.get("text", ""), "engine": "Coqui"}
+                message = {"text": action_params.get("text", "")}
                 producer.send("speak", message)
                 producer.flush()
                 logger.info(f"Executed speak action: {action_params.get('text', '')[:50]}")
