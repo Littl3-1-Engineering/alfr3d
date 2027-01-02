@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Speak Service for ALFR3D - Text-to-Speech using Google Cloud TTS
+Speak Service for ALFR3D - decides what to say and when, and has tts.py turn it into speech
 Consumes messages from 'speak' Kafka topic, generates audio, and notifies frontend
 """
 
@@ -12,7 +12,6 @@ import subprocess
 import sys
 import logging
 import random
-import secrets
 import threading
 import time
 from common import jsonutil  # noqa: E402
@@ -22,7 +21,6 @@ from datetime import datetime
 import schedule
 from kafka import KafkaConsumer
 from kafka.errors import KafkaError
-from gtts import gTTS
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../common"))
 from common import get_producer as _get_producer, get_kafka_url, get_connection  # noqa: E402
@@ -40,6 +38,7 @@ from personality import (  # noqa: E402
     track_speak_text,
 )
 from llm_client import call_claude_haiku, get_claude_config  # noqa: E402
+from tts import AUDIO_STORAGE_PATH, generate_tts  # noqa: E402
 
 # Set up logging
 logger = logging.getLogger("SpeakService")
@@ -52,7 +51,6 @@ logger.addHandler(handler)
 
 # Environment variables
 ENV_NAME = os.environ.get("ALFR3D_ENV_NAME")
-AUDIO_STORAGE_PATH = os.environ.get("AUDIO_STORAGE_PATH", "/tmp/audio")
 AUDIO_RETENTION_MINUTES = int(os.environ.get("AUDIO_RETENTION_MINUTES", "5"))
 
 # On the no-LLM path a matched quip *replaces* the spoken line entirely, so applying one
@@ -84,10 +82,6 @@ KAFKA_CONSUMER_RETRY_MAX_SECONDS = 60
 
 # Ensure audio directory exists
 os.makedirs(AUDIO_STORAGE_PATH, exist_ok=True)
-
-# Global TTS instances (cache multiple models)
-tts_instances = {}
-
 
 _playback_queue = queue.Queue(maxsize=PLAYBACK_QUEUE_MAX)
 _playback_disabled_until = 0.0
@@ -167,21 +161,6 @@ def get_mute_state() -> tuple[bool, bool]:
     return db_utils.get_mute_state(ENV_NAME)
 
 
-def list_available_speakers(model_name="tts_models/multilingual/multi-dataset/xtts_v2"):
-    """List available speakers for a given model"""
-    try:
-        tts_instance = get_tts(model_name)
-        if tts_instance and hasattr(tts_instance, "speakers") and tts_instance.speakers:
-            logger.info(f"Available speakers for {model_name}: {tts_instance.speakers}")
-            return tts_instance.speakers
-        else:
-            logger.info(f"No speakers available for {model_name}")
-            return []
-    except Exception as e:
-        logger.error(f"Failed to list speakers for {model_name}: {str(e)}")
-        return []
-
-
 def send_event(event_type, message, audio_url=None, text=None):
     """Send event to event-stream topic"""
     p = _get_producer()
@@ -234,97 +213,6 @@ def send_personality_state(personality, llm_used=False):
             logger.error(f"Failed to send personality state: {str(e)}")
 
 
-def get_tts(model_name="tts_models/multilingual/multi-dataset/xtts_v2"):
-    """Get or initialize TTS instance for specified model"""
-    if model_name not in tts_instances:
-        try:
-            from TTS.api import TTS  # Lazy import to handle CUDA issues
-
-            logger.info(f"Initializing Coqui TTS model: {model_name}")
-            tts_instances[model_name] = TTS(model_name).to("cpu")
-            logger.info(f"Coqui TTS model {model_name} loaded successfully")
-        except Exception as e:
-            logger.error(f"Failed to load Coqui TTS model {model_name}: {str(e)}")
-            tts_instances[model_name] = None
-    return tts_instances[model_name]
-
-
-def generate_tts(
-    text,
-    engine="gTTS",
-    model="tts_models/multilingual/multi-dataset/xtts_v2",
-    speaker=None,
-    speaker_wav=None,
-):
-    """Generate TTS audio using specified engine and model, with fallback"""
-    if engine == "Coqui":
-        try:
-            # Try Coqui TTS first
-            tts_instance = get_tts(model)
-            if tts_instance:
-                # Generate unique filename
-                timestamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
-                filename = f"speech_{timestamp}_{secrets.token_hex(8)}.wav"  # XTTS outputs WAV
-                filepath = os.path.join(AUDIO_STORAGE_PATH, filename)
-
-                # Generate speech
-                if "xtts" in model:
-                    # XTTS v2 supports built-in speakers and voice cloning
-                    if speaker_wav:
-                        # Use specified voice file for cloning
-                        logger.info(f"Using voice cloning with speaker_wav: {speaker_wav}")
-                        tts_instance.tts_to_file(
-                            text=text,
-                            file_path=filepath,
-                            speaker_wav=speaker_wav,
-                            language="en",
-                        )
-                    else:
-                        # Use specified speaker or default to Claribel Dervla
-                        speaker_to_use = speaker if speaker else "Claribel Dervla"
-                        logger.info(f"Using speaker: {speaker_to_use}")
-                        tts_instance.tts_to_file(
-                            text=text,
-                            file_path=filepath,
-                            speaker=speaker_to_use,
-                            language="en",
-                        )
-                elif "vits" in model and speaker:
-                    # VITS models support speaker_idx for multi-speaker models
-                    tts_instance.tts_to_file(
-                        text=text, file_path=filepath, speaker_idx=int(speaker)
-                    )
-                else:
-                    # Single-speaker models
-                    tts_instance.tts_to_file(text=text, file_path=filepath)
-
-                logger.info(f"Generated Coqui TTS audio: {filepath}")
-                return filename
-            else:
-                logger.warning("Coqui TTS not available, falling back to gTTS")
-        except Exception as e:
-            logger.error(f"Coqui TTS generation failed: {str(e)}, falling back to gTTS")
-
-    # Fallback to gTTS (or primary if gTTS was requested)
-    try:
-        # Generate unique filename
-        timestamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
-        filename = f"speech_{timestamp}_{secrets.token_hex(8)}.mp3"
-        filepath = os.path.join(AUDIO_STORAGE_PATH, filename)
-
-        # Use gTTS with UK voice
-        tts_gtts = gTTS(text=text, lang="en", tld="co.uk", slow=False)
-        tts_gtts.save(filepath)
-
-        logger.info(f"Generated gTTS audio: {filepath}")
-        return filename
-
-    except Exception as e:
-        logger.error(f"gTTS generation failed: {str(e)}")
-        send_event("warning", f"TTS failed: {str(e)}")
-        return None
-
-
 _ALFR3D_NAME_RE = re.compile(r"\balfr3d\b", re.IGNORECASE)
 
 
@@ -345,27 +233,16 @@ def process_speak_message(message):
         try:
             message_data = jsonutil.loads(raw_value)
             text = message_data.get("text", str(raw_value))
-            engine = message_data.get("engine", "Coqui")
-            model = message_data.get("model", "tts_models/multilingual/multi-dataset/xtts_v2")
-            speaker = message_data.get("speaker")
-            speaker_wav = message_data.get("speaker_wav")
             skip_personality = message_data.get("skip_personality", False)
             bypass_sleeping_gate = message_data.get("bypass_sleeping_gate", False)
             intent = message_data.get("intent")
         except (jsonutil.JSONDecodeError, TypeError):
             text = str(raw_value)
-            engine = "Coqui"
-            model = "tts_models/multilingual/multi-dataset/xtts_v2"
-            speaker = None
-            speaker_wav = None
             skip_personality = False
             bypass_sleeping_gate = False
             intent = None
 
-        logger.info(
-            f"Processing speak message: {text[:50]}... "
-            f"(engine: {engine}, model: {model}, speaker: {speaker}, speaker_wav: {speaker_wav})"
-        )
+        logger.info(f"Processing speak message: {text[:50]}...")
 
         is_sleeping, is_empty_house = get_mute_state()
         if is_sleeping and not bypass_sleeping_gate:
@@ -424,7 +301,7 @@ def process_speak_message(message):
 
         # Generate TTS
         text = normalize_pronunciation(text)
-        filename = generate_tts(text, engine, model, speaker, speaker_wav)
+        filename = generate_tts(text)
         if filename:
             audio_url = f"/api/audio/{filename}"
             send_event("audio", f"Playing: {text[:50]}...", audio_url=audio_url, text=text)
@@ -435,6 +312,7 @@ def process_speak_message(message):
                     logger.warning(f"Local playback skipped: {str(e)}")
         else:
             logger.error("Failed to generate audio for message")
+            send_event("warning", "I couldn't speak: no voice is working right now.")
 
     except Exception as e:
         logger.error(f"Error processing speak message: {str(e)}")
@@ -496,7 +374,8 @@ def cleanup_old_audio():
 
         cutoff_time = time.time() - (AUDIO_RETENTION_MINUTES * 60)
 
-        for filepath in glob.glob(os.path.join(AUDIO_STORAGE_PATH, "*.mp3")):
+        # The built-in voice writes WAV, the others MP3.
+        for filepath in glob.glob(os.path.join(AUDIO_STORAGE_PATH, "speech_*.*")):
             if os.path.getmtime(filepath) < cutoff_time:
                 os.remove(filepath)
                 logger.info(f"Cleaned up old audio file: {filepath}")
@@ -592,40 +471,5 @@ def main():
         shutdown_event.wait(timeout=1)
 
 
-def test_xtts_speakers():
-    """Test function to list XTTS speakers and provide usage info"""
-    print("=== XTTS v2 Speaker Information ===")
-    print("XTTS v2 is a voice cloning model that can:")
-    print("1. Clone voices from audio samples (recommended)")
-    print("2. Use built-in speakers if available")
-    print()
-
-    speakers = list_available_speakers("tts_models/multilingual/multi-dataset/xtts_v2")
-    if speakers and speakers != ["voice_cloning_required"]:
-        print("Available built-in speakers:")
-        for i, speaker in enumerate(speakers):
-            print(f"  {i}: {speaker}")
-        print()
-        print("Usage examples:")
-        print('  {"text": "Hello", "speaker": "Ana Florence"}')
-    else:
-        print("No built-in speakers found.")
-        print("XTTS v2 primarily uses voice cloning.")
-    print()
-    print("Voice cloning usage:")
-    print('  {"text": "Hello", "speaker_wav": "/path/to/voice_sample.wav"}')
-    print("  (voice_sample.wav should be 3-6 seconds of the target voice)")
-    print()
-    print(
-        "Supported languages: en, es, fr, de, it, pt, pl, tr, ru, nl, cs, ar, zh-cn, hu, ko, ja, hi"
-    )
-    return speakers
-
-
 if __name__ == "__main__":
-    import sys
-
-    if len(sys.argv) > 1 and sys.argv[1] == "--list-speakers":
-        test_xtts_speakers()
-    else:
-        main()
+    main()

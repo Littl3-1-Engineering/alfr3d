@@ -21,3 +21,4 @@ werkzeug==3.1.9
 PyJWT==2.15.1
 duckdb==1.5.6
 pyarrow==26.0.1
+numpy==2.6.0

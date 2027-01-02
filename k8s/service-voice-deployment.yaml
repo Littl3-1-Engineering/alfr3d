@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alfr3d-service-voice
+  labels:
+    app: alfr3d-service-voice
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alfr3d-service-voice
+  template:
+    metadata:
+      labels:
+        app: alfr3d-service-voice
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+      - name: voice
+        image: alfr3d-service-voice:v0.2.0
+        imagePullPolicy: Never
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        ports:
+        - containerPort: 5004
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 5004
+          initialDelaySeconds: 10
+          periodSeconds: 10
